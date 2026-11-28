@@ -51,3 +51,10 @@ Start with structured API errors and shared request validation after the securit
 ## Owner-only release approval
 
 Keep the existing main ruleset active. For an explicitly authorized future release, configure a GitHub `production-release` environment with `MS-Official` as its sole required reviewer, administrator bypass disabled, self-review allowed for the sole owner, and a protected-branch restriction. Use a manually dispatched release workflow from a trusted protected ref with a pinned release candidate SHA. Record the environment approval against that SHA and grant the approval job read-only repository access. The environment gate authorizes the release workflow. GitHub's current main ruleset still requires an independent PR approval, so a solo merge to main remains blocked until the owner explicitly authorizes a separate change to the release rules. [GitHub environment protection rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+
+## Stage 1 review update
+
+PRs #10–#13 are integrated in `development` at `8696b81`. [PR #14](https://github.com/MS-Official/Bloom/pull/14) remains open for corrections. Antigravity implements. Codex independently reviews and posts findings against the head SHA. The [agent handover](../development/agent-handover.md) records current evidence and continuation.
+
+The live [development ruleset](https://github.com/MS-Official/Bloom/rules/28285431) now requires three GitHub Actions checks: Backend validation, PostgreSQL migration validation and Production dependency audit. The development PR and conversation-resolution requirements continue to apply. Keep PR #14 on hold while its concurrency, JDL parser compatibility and workflow findings are open.

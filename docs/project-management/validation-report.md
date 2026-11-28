@@ -1,4 +1,4 @@
-# Bloom — Validation Report (Stage 0 + Stage 1 `LifeArea` PoC)
+# Bloom — Validation Report (PR #14 Post-Review Corrections)
 
 - **Date:** 28 November 2026
 - **Branch:** `feature/jdl-domain-foundation`
@@ -6,13 +6,13 @@
 
 | Gate | Command / Check | Result |
 | --- | --- | --- |
-| Clean install | `cd backend && npm ci` | **PASS** (688 packages) |
-| Compilation | `npm run build:app` | **PASS** |
+| Clean install & build | `cd backend && npm ci && npm run build:app` | **PASS** |
 | ESLint | `npm run lint -w server` | **PASS** (0 errors, 4 pre-existing legacy warnings) |
 | Unit tests | `npm test -w server -- --runInBand` | **PASS** (7/7 suites, 19/19 tests) |
-| HTTP E2E tests | `npm run test:e2e -w server -- --runInBand` | **PASS** (5/5 suites, 30/30 tests — includes unmocked `LifeArea` auth, ownership, pagination, filter, sort, duplicate conflict, optimistic locking, soft delete) |
-| PostgreSQL 18.6 migration + rollback | `typeorm:migration:run` → `typeorm:migration:revert` → `typeorm:migration:run` on clean `bloomApp_stage1_test` | **PASS** (`life_areas` + FK + 3 partial/sync indexes created, cleanly dropped on revert, cleanly re-applied) |
-| OpenAPI 3.0 export | `npm run openapi:export -w server` | **PASS** (`docs/api/openapi.json` updated with all 7 `/api/life-areas` operations) |
+| HTTP E2E tests (SQLite) | `npm run test:e2e -w server -- --runInBand` | **PASS** (5/5 suites, 31/31 tests — includes PATCH null/blank 400s, nullable clearing, `id,ASC`/`id,DESC` paging, versioned archive/delete) |
+| Real PostgreSQL 18.6 concurrency & unique-index E2E | `npm run test:e2e:postgres -w server` | **PASS** (3/3 tests — concurrent PATCH 200/409, concurrent archive vs PATCH 200/409, concurrent duplicate create & rename 201/200 vs 409) |
+| PostgreSQL 18.6 migration + rollback + reapply | `migration:run` → `migration:revert` → `migration:run` | **PASS** (table, FK, and 3 indexes verified on create, removal, and restore) |
+| Pinned NHipster 4.2.0 JDL parser | `node backend/jdl/scripts/validate-jdl.mjs backend/jdl/Bloom.jdl` | **PASS** (24 entities, 32 enums, 40 relationships parsed cleanly) |
+| JDL automation & CRUDForge adapter tests | `node --test backend/jdl/scripts/jdl-utils.test.mjs` | **PASS** (7/7 tests) |
+| OpenAPI 3.0 export & drift check | `npm run openapi:export -w server && git diff --exit-code docs/api/openapi.json` | **PASS** (deterministic byte-for-byte match) |
 | Production security audit | `npm audit --omit=dev --audit-level=high` | **PASS** (`0 vulnerabilities`) |
-| Isolated NHipster 4.2.0 PoC | `node /opt/homebrew/bin/nhipster jdl life-area.jdl` in `/tmp/bloom-nhipster-poc` | **PASS** (gaps documented in `jdl-compatibility-report.md`) |
-| Isolated CRUDForge 1.0.3 PoC | `node /opt/homebrew/bin/crudforge generate life-area.crudforge.jdl` in `/tmp/bloom-crudforge-poc` | **PASS** (35 files in `0.06s`; compatibility documented in `crudforge-compatibility.md`) |

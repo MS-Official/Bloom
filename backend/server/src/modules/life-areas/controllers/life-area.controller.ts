@@ -25,9 +25,14 @@ import { UserDTO } from '../../../service/dto/user.dto';
 import { CreateLifeAreaDto } from '../dto/create-life-area.dto';
 import { LifeAreaQueryDto } from '../dto/life-area-query.dto';
 import { LifeAreaResponseDto, PaginatedLifeAreaResponseDto } from '../dto/life-area-response.dto';
-import { ReplaceLifeAreaDto, UpdateLifeAreaDto } from '../dto/update-life-area.dto';
+import { ArchiveLifeAreaDto, DeleteLifeAreaQueryDto, ReplaceLifeAreaDto, UpdateLifeAreaDto } from '../dto/update-life-area.dto';
 import { LifeAreaService } from '../services/life-area.service';
 
+/**
+ * Access policy: Every authenticated user (ROLE_USER or ROLE_ADMIN) may manage ONLY their own
+ * LifeArea records. Ownership is derived strictly from the JWT principal (`@AuthUser()`) and
+ * enforced atomically in every database query and mutation.
+ */
 @Controller('api/life-areas')
 @UseGuards(AuthGuard, RolesGuard)
 @UseInterceptors(LoggingInterceptor, ClassSerializerInterceptor)
@@ -103,10 +108,16 @@ export class LifeAreaController {
   @ApiOperation({ operationId: 'lifeAreas_archive', summary: 'Archive an owned life area without deleting linked records' })
   @ApiParam({ name: 'id', type: Number, example: 1 })
   @ApiResponse({ status: 200, description: 'Life area archived', type: LifeAreaResponseDto })
+  @ApiResponse({ status: 400, description: 'Validation error', type: ErrorResponseDto })
   @ApiResponse({ status: 401, description: 'Unauthorized', type: ErrorResponseDto })
   @ApiResponse({ status: 404, description: 'Life area not found', type: ErrorResponseDto })
-  async archive(@Param('id', ParseIntPipe) id: number, @AuthUser() user: UserDTO): Promise<LifeAreaResponseDto> {
-    return this.lifeAreaService.archive(id, true, user);
+  @ApiResponse({ status: 409, description: 'Version conflict', type: ErrorResponseDto })
+  async archive(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ArchiveLifeAreaDto,
+    @AuthUser() user: UserDTO,
+  ): Promise<LifeAreaResponseDto> {
+    return this.lifeAreaService.archive(id, true, user, dto?.version);
   }
 
   @Delete(':id')
@@ -114,9 +125,11 @@ export class LifeAreaController {
   @ApiOperation({ operationId: 'lifeAreas_delete', summary: 'Soft-delete an owned life area' })
   @ApiParam({ name: 'id', type: Number, example: 1 })
   @ApiResponse({ status: 204, description: 'Life area soft-deleted' })
+  @ApiResponse({ status: 400, description: 'Validation error', type: ErrorResponseDto })
   @ApiResponse({ status: 401, description: 'Unauthorized', type: ErrorResponseDto })
   @ApiResponse({ status: 404, description: 'Life area not found', type: ErrorResponseDto })
-  async remove(@Param('id', ParseIntPipe) id: number, @AuthUser() user: UserDTO): Promise<void> {
-    await this.lifeAreaService.softDelete(id, user);
+  @ApiResponse({ status: 409, description: 'Version conflict', type: ErrorResponseDto })
+  async remove(@Param('id', ParseIntPipe) id: number, @Query() query: DeleteLifeAreaQueryDto, @AuthUser() user: UserDTO): Promise<void> {
+    await this.lifeAreaService.softDelete(id, user, query?.version);
   }
 }

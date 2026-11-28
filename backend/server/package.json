@@ -25,6 +25,7 @@
     "test:cov": "npm run jest -- --coverage",
     "test:debug": "node --experimental-vm-modules --inspect-brk -r tsconfig-paths/register -r ts-node/register ../node_modules/jest/bin/jest.js --runInBand",
     "test:e2e": "npm run jest -- --silent --force-exit --coverage --config ./e2e/jest.e2e.config.json",
+    "test:e2e:postgres": "npm run jest -- --force-exit --runInBand --config ./e2e/jest.postgres.config.json",
     "test:watch": "npm run jest -- --watch",
     "typeorm": "ts-node -P ./tsconfig.json -r tsconfig-paths/register ../node_modules/.bin/typeorm",
     "typeorm:migration:generate": "npm run typeorm -- migration:generate -d ormconfig.ts src/migrations/schema",

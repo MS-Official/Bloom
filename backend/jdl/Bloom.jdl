@@ -307,7 +307,7 @@ relationship ManyToOne {
  SyncCheckpoint{owner(login) required} to User with builtInEntity
 }
 
-// Verified against Nhipster 4.2.0 (generator-jhipster 9.4.0); use `pagination` (replaces deprecated `paginate`).
+// Pinned Nhipster 4.2.0 (generator-jhipster 9.4.0) parser requires `paginate` (emits a deprecation warning; `pagination` is rejected by the parser).
 dto * with mapstruct
 service * with serviceClass
-pagination * with pagination
+paginate * with pagination

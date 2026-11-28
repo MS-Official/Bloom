@@ -35,7 +35,12 @@ jobs:
       - run: npm run build:app
       - run: npm test -w server -- --runInBand
       - run: npm run test:e2e -w server -- --runInBand
-      - run: npm run openapi:export -w server
+      - run: node --test jdl/scripts/jdl-utils.test.mjs
+      - run: node jdl/scripts/validate-jdl.mjs jdl/Bloom.jdl
+      - name: Verify OpenAPI 3.0 contract has no drift
+        run: |
+          npm run openapi:export -w server
+          git diff --exit-code ../docs/api/openapi.json
   postgres-migrations:
     name: PostgreSQL migration validation
     runs-on: ubuntu-latest
@@ -66,6 +71,7 @@ jobs:
       DB_NAME: bloomApp
       DB_USERNAME: bloomApp
       DB_PASSWORD: ci_migration_password
+      PGPASSWORD: ci_migration_password
       JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET: Y2ktbWlncmF0aW9uLWp3dC1zZWNyZXQtZm9yLWJsb29tLXRlc3Rpbmctb25seS0yNTZiaXQ=
     steps:
       - uses: actions/checkout@v5
@@ -77,8 +83,59 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-audit
-      - run: npm run typeorm:migration:run -w server
-      - run: npm run typeorm:migration:run -w server
+      - name: Apply migrations and assert LifeArea schema, FK, and indexes
+        run: |
+          npm run typeorm:migration:run -w server
+          psql -h 127.0.0.1 -U bloomApp -d bloomApp -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            BEGIN
+              IF to_regclass('public.life_areas') IS NULL THEN
+                RAISE EXCEPTION 'life_areas table missing after migration:run';
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.life_areas'::regclass AND contype = 'f') THEN
+                RAISE EXCEPTION 'life_areas owner foreign key constraint missing';
+              END IF;
+              IF to_regclass('public.uq_life_areas_owner_name_active') IS NULL THEN
+                RAISE EXCEPTION 'uq_life_areas_owner_name_active index missing';
+              END IF;
+              IF to_regclass('public.idx_life_areas_owner_sort') IS NULL THEN
+                RAISE EXCEPTION 'idx_life_areas_owner_sort index missing';
+              END IF;
+              IF to_regclass('public.idx_life_areas_sync') IS NULL THEN
+                RAISE EXCEPTION 'idx_life_areas_sync index missing';
+              END IF;
+            END \$\$;
+          "
+      - name: Revert LifeArea migration and assert clean removal
+        run: |
+          npm run typeorm:migration:revert -w server
+          psql -h 127.0.0.1 -U bloomApp -d bloomApp -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            BEGIN
+              IF to_regclass('public.life_areas') IS NOT NULL THEN
+                RAISE EXCEPTION 'life_areas table still exists after migration:revert';
+              END IF;
+              IF to_regclass('public.uq_life_areas_owner_name_active') IS NOT NULL THEN
+                RAISE EXCEPTION 'uq_life_areas_owner_name_active index still exists after revert';
+              END IF;
+            END \$\$;
+          "
+      - name: Reapply migrations and assert schema restored
+        run: |
+          npm run typeorm:migration:run -w server
+          psql -h 127.0.0.1 -U bloomApp -d bloomApp -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            BEGIN
+              IF to_regclass('public.life_areas') IS NULL THEN
+                RAISE EXCEPTION 'life_areas table missing after reapply';
+              END IF;
+              IF to_regclass('public.uq_life_areas_owner_name_active') IS NULL THEN
+                RAISE EXCEPTION 'uq_life_areas_owner_name_active index missing after reapply';
+              END IF;
+            END \$\$;
+          "
+      - name: Run real PostgreSQL 18 concurrency and unique-index regression tests
+        run: npm run test:e2e:postgres -w server
   audit:
     name: Production dependency audit
     runs-on: ubuntu-latest

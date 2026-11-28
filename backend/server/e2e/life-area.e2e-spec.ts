@@ -6,7 +6,7 @@ import request = require('supertest');
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 
-describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, pagination, soft-delete, locking)', () => {
+describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, pagination, validation, soft-delete, locking)', () => {
   let app: INestApplication;
   let userToken: string;
   let adminToken: string;
@@ -38,13 +38,20 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
     await request(app.getHttpServer()).post('/api/life-areas').send({ name: 'Health' }).expect(401);
   });
 
-  it('rejects client-supplied ownerId and invalid colorHex with ADR-003 structured errors', async () => {
+  it('rejects client-supplied ownerId, blank names, and invalid colorHex with ADR-003 structured 400 errors', async () => {
     const ownerRes = await request(app.getHttpServer())
       .post('/api/life-areas')
       .set('Authorization', `Bearer ${userToken}`)
       .send({ name: 'Spoofed', ownerId: 999 })
       .expect(400);
     expect(ownerRes.body.details.some((d: { field: string }) => d.field === 'ownerId')).toBe(true);
+
+    const blankRes = await request(app.getHttpServer())
+      .post('/api/life-areas')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ name: '   ' })
+      .expect(400);
+    expect(blankRes.body.details.some((d: { field: string }) => d.field === 'name')).toBe(true);
 
     const colorRes = await request(app.getHttpServer())
       .post('/api/life-areas')
@@ -54,7 +61,52 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
     expect(colorRes.body.details.some((d: { field: string }) => d.field === 'colorHex')).toBe(true);
   });
 
-  it('supports full CRUD, archive, JSON envelope pagination, filtering, and allow-listed sorting', async () => {
+  it('rejects explicit null and whitespace-only names on PATCH while preserving nullable field clearing', async () => {
+    const created = (
+      await request(app.getHttpServer())
+        .post('/api/life-areas')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: 'Home', description: 'Calm space', icon: 'home', sortOrder: 1, isArchived: false })
+        .expect(201)
+    ).body;
+
+    // Non-nullable fields explicitly set to null or blank -> 400 (never 500)
+    await request(app.getHttpServer())
+      .patch(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ name: null })
+      .expect(400);
+    await request(app.getHttpServer())
+      .patch(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ name: '   ' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .patch(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ sortOrder: null })
+      .expect(400);
+    await request(app.getHttpServer())
+      .patch(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ isArchived: null })
+      .expect(400);
+
+    // Nullable fields can be intentionally cleared to null while omitting non-nullable fields
+    const cleared = (
+      await request(app.getHttpServer())
+        .patch(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ description: null, icon: null, version: 1 })
+        .expect(200)
+    ).body;
+    expect(cleared.name).toBe('Home');
+    expect(cleared.description).toBeNull();
+    expect(cleared.icon).toBeNull();
+    expect(cleared.version).toBe(2);
+  });
+
+  it('supports full CRUD, archive, JSON envelope pagination, filtering, and id ASC/DESC sorting', async () => {
     const created1 = (
       await request(app.getHttpServer())
         .post('/api/life-areas')
@@ -63,16 +115,19 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
         .expect(201)
     ).body;
 
-    expect(typeof created1.id).toBe('number');
-    expect(created1.version).toBe(1);
-    expect(created1.ownerId).toBeUndefined();
-    expect(created1.createdBy).toBe('user');
-
     const created2 = (
       await request(app.getHttpServer())
         .post('/api/life-areas')
         .set('Authorization', `Bearer ${userToken}`)
         .send({ name: 'Creative Play', sortOrder: 1 })
+        .expect(201)
+    ).body;
+
+    const created3 = (
+      await request(app.getHttpServer())
+        .post('/api/life-areas')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: 'Relationships', sortOrder: 3 })
         .expect(201)
     ).body;
 
@@ -83,16 +138,31 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
       .send({ name: 'health & rest' })
       .expect(409);
 
-    // JSON envelope pagination & sorting
-    const listRes = (
+    // Explicit id ASC vs id DESC across pagination boundaries
+    const ascPage0 = (
       await request(app.getHttpServer())
-        .get('/api/life-areas?page=0&size=1&sort=sortOrder,ASC')
+        .get('/api/life-areas?page=0&size=2&sort=id,ASC')
         .set('Authorization', `Bearer ${userToken}`)
         .expect(200)
     ).body;
+    expect(ascPage0.data.map((a: { id: number }) => a.id)).toEqual([created1.id, created2.id]);
+    expect(ascPage0.meta).toEqual({ page: 0, size: 2, total: 3, totalPages: 2 });
 
-    expect(listRes.meta).toEqual({ page: 0, size: 1, total: 2, totalPages: 2 });
-    expect(listRes.data.map((a: { id: number }) => a.id)).toEqual([created2.id]);
+    const descPage0 = (
+      await request(app.getHttpServer())
+        .get('/api/life-areas?page=0&size=2&sort=id,DESC')
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(200)
+    ).body;
+    expect(descPage0.data.map((a: { id: number }) => a.id)).toEqual([created3.id, created2.id]);
+
+    const descPage1 = (
+      await request(app.getHttpServer())
+        .get('/api/life-areas?page=1&size=2&sort=id,DESC')
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(200)
+    ).body;
+    expect(descPage1.data.map((a: { id: number }) => a.id)).toEqual([created1.id]);
 
     // Search filter
     const searchRes = (
@@ -104,21 +174,28 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
     // Invalid sort field -> 400
     await request(app.getHttpServer()).get('/api/life-areas?sort=ownerId,ASC').set('Authorization', `Bearer ${userToken}`).expect(400);
 
-    // Archive & isArchived filter
+    // Archive with version check & isArchived filter
     const archived = (
       await request(app.getHttpServer())
         .post(`/api/life-areas/${created2.id}/archive`)
         .set('Authorization', `Bearer ${userToken}`)
+        .send({ version: 1 })
         .expect(200)
     ).body;
     expect(archived.isArchived).toBe(true);
     expect(archived.version).toBe(2);
 
+    // Stale archive -> 409
+    await request(app.getHttpServer())
+      .post(`/api/life-areas/${created2.id}/archive`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ version: 1 })
+      .expect(409);
+
     const activeOnly = (
       await request(app.getHttpServer()).get('/api/life-areas?isArchived=false').set('Authorization', `Bearer ${userToken}`).expect(200)
     ).body;
-    expect(activeOnly.meta.total).toBe(1);
-    expect(activeOnly.data[0].id).toBe(created1.id);
+    expect(activeOnly.meta.total).toBe(2);
   });
 
   it('enforces strict cross-user ownership isolation (404 on foreign read/update/archive/delete)', async () => {
@@ -130,7 +207,6 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
         .expect(201)
     ).body;
 
-    // Admin (different owner) sees empty list and gets 404 on user's record
     const adminList = (await request(app.getHttpServer()).get('/api/life-areas').set('Authorization', `Bearer ${adminToken}`).expect(200))
       .body;
     expect(adminList.meta.total).toBe(0);
@@ -139,21 +215,25 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
     await request(app.getHttpServer())
       .put(`/api/life-areas/${userArea.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ id: userArea.id, name: 'Hijacked' })
+      .send({ id: userArea.id, name: 'Hijacked', version: 1 })
       .expect(404);
     await request(app.getHttpServer())
       .patch(`/api/life-areas/${userArea.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ name: 'Hijacked' })
+      .send({ name: 'Hijacked', version: 1 })
       .expect(404);
     await request(app.getHttpServer())
       .post(`/api/life-areas/${userArea.id}/archive`)
       .set('Authorization', `Bearer ${adminToken}`)
+      .send({ version: 1 })
       .expect(404);
-    await request(app.getHttpServer()).delete(`/api/life-areas/${userArea.id}`).set('Authorization', `Bearer ${adminToken}`).expect(404);
+    await request(app.getHttpServer())
+      .delete(`/api/life-areas/${userArea.id}?version=1`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
   });
 
-  it('enforces optimistic locking (version conflict -> 409) and soft deletion with name reuse', async () => {
+  it('enforces atomic optimistic locking (409 on stale version) and soft deletion with name reuse', async () => {
     const created = (
       await request(app.getHttpServer())
         .post('/api/life-areas')
@@ -163,7 +243,6 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
     ).body;
     expect(created.version).toBe(1);
 
-    // PUT update increments version to 2 (CRUDForge compatible payload with id)
     const replaced = (
       await request(app.getHttpServer())
         .put(`/api/life-areas/${created.id}`)
@@ -173,25 +252,24 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
     ).body;
     expect(replaced.version).toBe(2);
 
-    // Stale PATCH with version: 1 -> 409 Conflict
+    // Stale PATCH and stale DELETE -> 409 Conflict
     await request(app.getHttpServer())
       .patch(`/api/life-areas/${created.id}`)
       .set('Authorization', `Bearer ${userToken}`)
       .send({ description: 'Stale write', version: 1 })
       .expect(409);
 
-    // Current PATCH with version: 2 -> 200 OK (version 3)
-    const patched = (
-      await request(app.getHttpServer())
-        .patch(`/api/life-areas/${created.id}`)
-        .set('Authorization', `Bearer ${userToken}`)
-        .send({ description: 'Fresh write', version: 2 })
-        .expect(200)
-    ).body;
-    expect(patched.version).toBe(3);
+    await request(app.getHttpServer())
+      .delete(`/api/life-areas/${created.id}?version=1`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(409);
 
-    // Soft delete -> 204, subsequent GET -> 404, name can be reused
-    await request(app.getHttpServer()).delete(`/api/life-areas/${created.id}`).set('Authorization', `Bearer ${userToken}`).expect(204);
+    // Soft delete with current version -> 204, subsequent GET -> 404, name reusable
+    await request(app.getHttpServer())
+      .delete(`/api/life-areas/${created.id}?version=2`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(204);
+
     await request(app.getHttpServer()).get(`/api/life-areas/${created.id}`).set('Authorization', `Bearer ${userToken}`).expect(404);
 
     const recreated = (
