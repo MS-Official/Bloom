@@ -34,9 +34,21 @@ jobs:
       - run: npm ci --no-audit
       - run: npm run build:app
       - run: npm test -w server -- --runInBand
-      - run: npm run test:e2e -w server -- --runInBand
-      - run: node --test jdl/scripts/jdl-utils.test.mjs
-      - run: node jdl/scripts/validate-jdl.mjs jdl/Bloom.jdl
+      - name: Provision isolated pinned generators (NHipster 4.2.0 & CRUDForge 1.0.3)
+        run: |
+          rm -rf /tmp/bloom-generators
+          mkdir -p /tmp/bloom-generators
+          npm --prefix /tmp/bloom-generators install --no-save --no-audit --no-fund generator-jhipster-nodejs@4.2.0 @team-codeme/crud-forge@1.0.3
+      - name: Run HTTP E2E and actual CRUDForge 1.0.3 client contract tests
+        env:
+          BLOOM_CRUDFORGE_BIN: /tmp/bloom-generators/node_modules/.bin/crudforge
+        run: npm run test:e2e -w server -- --runInBand
+      - name: Validate JDL transformation and pinned NHipster 4.2.0 parser
+        env:
+          BLOOM_NHIPSTER_ROOT: /tmp/bloom-generators/node_modules/generator-jhipster-nodejs
+        run: |
+          node --test jdl/scripts/jdl-utils.test.mjs
+          node jdl/scripts/validate-jdl.mjs jdl/Bloom.jdl
       - name: Verify OpenAPI 3.0 contract has no drift
         run: |
           npm run openapi:export -w server

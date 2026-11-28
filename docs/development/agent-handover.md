@@ -51,3 +51,19 @@ All blocking and non-blocking technical findings from Codex review (`#issuecomme
 8. **Access policy documented:** Every authenticated user may manage only their own `LifeArea` records (`owner_id = currentUser.id`); `RolesGuard` remains wired for future role-restricted routes.
 
 - **Status:** PR #14 remains **OPEN** on `feature/jdl-domain-foundation` awaiting independent Codex re-review. Do not start Wave 2 or merge to `development`/`main`.
+
+## 5. Final independent review of the corrected head
+
+PR #14 at `f390e982a189f110d7daba41eb6df13ae7e10599` remains open and Issue #3 is In progress. Same-version checks passed in PostgreSQL. The independent review reproduced a response race and confirmed that omitted versions allow both writes to succeed. Portable pinned parser enforcement and actual generated-client integration are also pending. See the [findings matrix and Antigravity correction prompt](wave-1-final-review.md). Wave 2 planning and implementation remain gated on Wave 1 integration.
+
+## 6. Final PR #14 Concurrency, Generator & Contract Corrections (Antigravity)
+
+All five findings from Codex's final review (`#issuecomment-7241822627` on `f390e982`) have been resolved on `feature/jdl-domain-foundation`:
+
+1. **Mutation response isolation (`life-area.service.ts`, `life-area.mapper.ts`):** PostgreSQL mutations (`PUT`, `PATCH`, `POST /:id/archive`) now return the exact committed row via single-statement `UPDATE ... RETURNING` (zero post-update `findOne`), and SQLite test runs wrap `UPDATE` + read inside a single write transaction. Verified with real PostgreSQL 18.6 interleaved sequential-write and update-versus-delete response-isolation E2E tests (`6/6` passed).
+2. **Mandatory optimistic concurrency (`update-life-area.dto.ts`, `life-area.controller.ts`, `life-area.service.ts`, `docs/api/openapi.json`):** `version` is now a mandatory positive integer (`@IsDefined()`, `@IsInt()`, `@Min(1)`) on `PUT`, `PATCH`, `POST /:id/archive`, and `DELETE /:id?version=N`. Missing, `null`, `0`, negative, fractional, or non-integer versions return structured HTTP `400`; stale live versions return `409`; missing/foreign/deleted records return `404`.
+3. **Mandatory pinned NHipster 4.2.0 parser in Linux CI (`validate-jdl.mjs`, `.github/workflows/backend-ci.yml`):** Removed silent fallback when Homebrew path is absent. CI provisions `generator-jhipster-nodejs@4.2.0` (nested `generator-jhipster@9.4.0`) and `@team-codeme/crud-forge@1.0.3` in an isolated `/tmp/bloom-generators` directory outside `backend/`. `validate-jdl.mjs` asserts exact pinned versions and fails non-zero if the parser is missing or rejects invalid JDL (verified by negative subprocess regression tests).
+4. **Actual CRUDForge 1.0.3 generated-client contract E2E (`crudforge-client.e2e-spec.ts`):** Generates a disposable `LifeArea` client with `@team-codeme/crud-forge@1.0.3`, transpiles and instantiates the real generated `LifeAreaService` with a Bloom adapter/interceptor harness, and exercises live `401`, `POST` (`id: null`), `GET` list envelope + `X-Total-Count`, `GET /:id`, `PUT`, `PATCH`, `archive`, `409`, unversioned `400`, cross-user `404`, and versioned `DELETE` against NestJS (`6/6` E2E suites, `34/34` tests passed).
+5. **Safe JDL relationship transformation (`jdl-utils.mjs`, `jdl-utils.test.mjs`):** Malformed/unsupported relationship syntax now emits explicit `error` diagnostics instead of being silently skipped; optional relationships to unselected entities emit explicit `info` diagnostics; CRUDForge 1.0.3 `required` relationship limitation emits an explicit `warning` diagnostic; verified deterministically on a `Goal` + `Milestone` + `Task` slice (`8/8` JDL tests passed).
+
+- **Status:** PR #14 remains **OPEN** on `feature/jdl-domain-foundation` and Issue #3 remains **In progress** awaiting independent Codex re-review. Wave 2 remains paused.

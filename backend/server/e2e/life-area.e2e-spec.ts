@@ -74,22 +74,22 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
     await request(app.getHttpServer())
       .patch(`/api/life-areas/${created.id}`)
       .set('Authorization', `Bearer ${userToken}`)
-      .send({ name: null })
+      .send({ name: null, version: 1 })
       .expect(400);
     await request(app.getHttpServer())
       .patch(`/api/life-areas/${created.id}`)
       .set('Authorization', `Bearer ${userToken}`)
-      .send({ name: '   ' })
+      .send({ name: '   ', version: 1 })
       .expect(400);
     await request(app.getHttpServer())
       .patch(`/api/life-areas/${created.id}`)
       .set('Authorization', `Bearer ${userToken}`)
-      .send({ sortOrder: null })
+      .send({ sortOrder: null, version: 1 })
       .expect(400);
     await request(app.getHttpServer())
       .patch(`/api/life-areas/${created.id}`)
       .set('Authorization', `Bearer ${userToken}`)
-      .send({ isArchived: null })
+      .send({ isArchived: null, version: 1 })
       .expect(400);
 
     // Nullable fields can be intentionally cleared to null while omitting non-nullable fields
@@ -104,6 +104,64 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
     expect(cleared.description).toBeNull();
     expect(cleared.icon).toBeNull();
     expect(cleared.version).toBe(2);
+  });
+
+  it('requires a valid positive integer version on PUT, PATCH, archive, and DELETE (structured HTTP 400 otherwise)', async () => {
+    const created = (
+      await request(app.getHttpServer())
+        .post('/api/life-areas')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: 'MandatoryVersion' })
+        .expect(201)
+    ).body;
+
+    const invalidBodyVersions: unknown[] = [undefined, null, 0, -1, 1.5, '1', 'abc'];
+    for (const badVersion of invalidBodyVersions) {
+      const putPayload: Record<string, unknown> = { id: created.id, name: 'MandatoryVersion' };
+      const patchPayload: Record<string, unknown> = { description: 'updated' };
+      const archivePayload: Record<string, unknown> = {};
+      if (badVersion !== undefined) {
+        putPayload.version = badVersion;
+        patchPayload.version = badVersion;
+        archivePayload.version = badVersion;
+      }
+
+      const putRes = await request(app.getHttpServer())
+        .put(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send(putPayload)
+        .expect(400);
+      expect(putRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
+
+      const patchRes = await request(app.getHttpServer())
+        .patch(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send(patchPayload)
+        .expect(400);
+      expect(patchRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
+
+      const archiveRes = await request(app.getHttpServer())
+        .post(`/api/life-areas/${created.id}/archive`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send(archivePayload)
+        .expect(400);
+      expect(archiveRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
+    }
+
+    for (const badQuery of ['', '?version=', '?version=null', '?version=0', '?version=-2', '?version=1.5', '?version=abc']) {
+      const delRes = await request(app.getHttpServer())
+        .delete(`/api/life-areas/${created.id}${badQuery}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(400);
+      expect(delRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
+    }
+
+    // Record remains completely unmodified at version 1
+    const intact = (
+      await request(app.getHttpServer()).get(`/api/life-areas/${created.id}`).set('Authorization', `Bearer ${userToken}`).expect(200)
+    ).body;
+    expect(intact.version).toBe(1);
+    expect(intact.isArchived).toBe(false);
   });
 
   it('supports full CRUD, archive, JSON envelope pagination, filtering, and id ASC/DESC sorting', async () => {

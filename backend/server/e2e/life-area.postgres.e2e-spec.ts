@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request = require('supertest');
@@ -6,8 +6,9 @@ import { DataSource } from 'typeorm';
 
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { LifeAreaService } from '../src/modules/life-areas/services/life-area.service';
 
-describe('LifeAreasModule — Real PostgreSQL 18 Concurrency & Unique-Index Regression', () => {
+describe('LifeAreasModule — Real PostgreSQL 18 Concurrency, Response Isolation & Unique-Index Regression', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   let userToken: string;
@@ -144,5 +145,163 @@ describe('LifeAreasModule — Real PostgreSQL 18 Concurrency & Unique-Index Regr
 
     const renameStatuses = [renA.status, renB.status].sort((a, b) => a - b);
     expect(renameStatuses).toEqual([200, 409]);
+  });
+
+  it('guarantees mutation response isolation via UPDATE ... RETURNING under interleaved sequential writes', async () => {
+    const created = (
+      await request(app.getHttpServer())
+        .post('/api/life-areas')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: `ResponseIso-${Date.now()}`, description: 'v1', sortOrder: 1 })
+        .expect(201)
+    ).body;
+
+    // Verify PostgreSQL UPDATE ... RETURNING performs zero post-update findOne calls
+    const findOneSpy = jest.spyOn(dataSource.getRepository('LifeArea'), 'findOne');
+
+    // Pause Request 1 AFTER PostgreSQL commits UPDATE ... RETURNING and before HTTP response returns
+    let releaseFirst!: () => void;
+    let firstCommitted!: () => void;
+    const firstCommittedPromise = new Promise<void>(resolve => {
+      firstCommitted = resolve;
+    });
+    const releaseFirstPromise = new Promise<void>(resolve => {
+      releaseFirst = resolve;
+    });
+
+    const service = app.get(LifeAreaService);
+    const originalUpdate = service.update.bind(service);
+    let callCount = 0;
+    const updateSpy = jest.spyOn(service, 'update').mockImplementation(async (...args) => {
+      callCount += 1;
+      const result = await originalUpdate(...args);
+      if (callCount === 1) {
+        firstCommitted();
+        await releaseFirstPromise;
+      }
+      return result;
+    });
+
+    try {
+      const req1Promise = request(app.getHttpServer())
+        .patch(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ description: 'first-write', sortOrder: 10, version: 1 })
+        .expect(200)
+        .then(res => res);
+
+      await firstCommittedPromise;
+
+      // Second request runs to completion (v2 -> v3) while Request 1 is still in flight
+      const res2 = await request(app.getHttpServer())
+        .patch(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ description: 'second-write', sortOrder: 20, version: 2 })
+        .expect(200);
+
+      releaseFirst();
+      const res1 = await req1Promise;
+
+      // Each request MUST return its own exact committed row and version
+      expect(res1.body.version).toBe(2);
+      expect(res1.body.description).toBe('first-write');
+      expect(res1.body.sortOrder).toBe(10);
+      expect(res1.body.ownerId).toBeUndefined();
+      expect(res1.body.deletedAt).toBeUndefined();
+
+      expect(res2.body.version).toBe(3);
+      expect(res2.body.description).toBe('second-write');
+      expect(res2.body.sortOrder).toBe(20);
+
+      expect(findOneSpy).not.toHaveBeenCalled();
+    } finally {
+      updateSpy.mockRestore();
+      findOneSpy.mockRestore();
+    }
+  });
+
+  it('preserves update response isolation when a subsequent soft-delete commits before the update response returns', async () => {
+    const created = (
+      await request(app.getHttpServer())
+        .post('/api/life-areas')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: `UpdateVsDelete-${Date.now()}`, description: 'v1' })
+        .expect(201)
+    ).body;
+
+    let releaseUpdate!: () => void;
+    let updateCommitted!: () => void;
+    const updateCommittedPromise = new Promise<void>(resolve => {
+      updateCommitted = resolve;
+    });
+    const releaseUpdatePromise = new Promise<void>(resolve => {
+      releaseUpdate = resolve;
+    });
+
+    const service = app.get(LifeAreaService);
+    const originalUpdate = service.update.bind(service);
+    const updateSpy = jest.spyOn(service, 'update').mockImplementation(async (...args) => {
+      const result = await originalUpdate(...args);
+      updateCommitted();
+      await releaseUpdatePromise;
+      return result;
+    });
+
+    try {
+      const updatePromise = request(app.getHttpServer())
+        .patch(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ description: 'updated-before-delete', version: 1 })
+        .expect(200)
+        .then(res => res);
+
+      await updateCommittedPromise;
+
+      // Soft-delete the updated row (v2) before the PATCH response returns
+      await request(app.getHttpServer())
+        .delete(`/api/life-areas/${created.id}?version=2`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(204);
+
+      releaseUpdate();
+      const updateRes = await updatePromise;
+      expect(updateRes.body.version).toBe(2);
+      expect(updateRes.body.description).toBe('updated-before-delete');
+
+      // Row is now soft-deleted
+      await request(app.getHttpServer()).get(`/api/life-areas/${created.id}`).set('Authorization', `Bearer ${userToken}`).expect(404);
+    } finally {
+      updateSpy.mockRestore();
+    }
+  });
+
+  it('enforces mandatory version and atomic PUT vs DELETE locking on PostgreSQL', async () => {
+    const created = (
+      await request(app.getHttpServer())
+        .post('/api/life-areas')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: `PutVsDelete-${Date.now()}` })
+        .expect(201)
+    ).body;
+
+    // Unversioned mutations are rejected with HTTP 400 and never modify the row
+    await request(app.getHttpServer())
+      .put(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ id: created.id, name: created.name })
+      .expect(400);
+    await request(app.getHttpServer()).delete(`/api/life-areas/${created.id}`).set('Authorization', `Bearer ${userToken}`).expect(400);
+
+    // Concurrent PUT (v1) vs DELETE (v1): exactly one wins (200+409 or 204+404)
+    const [putRes, delRes] = await Promise.all([
+      request(app.getHttpServer())
+        .put(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ id: created.id, name: `${created.name}-replaced`, version: 1 }),
+      request(app.getHttpServer()).delete(`/api/life-areas/${created.id}?version=1`).set('Authorization', `Bearer ${userToken}`),
+    ]);
+
+    const pair = [putRes.status, delRes.status];
+    expect((pair[0] === 200 && pair[1] === 409) || (pair[0] === 204 && pair[1] === 404) || (pair[0] === 404 && pair[1] === 204)).toBe(true);
   });
 });

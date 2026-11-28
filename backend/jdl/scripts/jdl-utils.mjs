@@ -55,9 +55,23 @@ export function parseMasterJdl(jdlContent) {
     entities.set(name, { name, tableName: tableName || null, fields, referencedEnums: [...referencedEnums] });
   }
 
-  for (const relBlock of clean.matchAll(/relationship\s+(OneToOne|ManyToOne|OneToMany|ManyToMany)\s*\{([\s\S]*?)\n\}/g)) {
+  const unsupportedRelationships = [];
+  const supportedRelTypes = new Set(['OneToOne', 'ManyToOne', 'OneToMany', 'ManyToMany']);
+
+  for (const relBlock of clean.matchAll(/relationship\s+(\w+)\s*\{([\s\S]*?)\n\}/g)) {
     const [, type, body] = relBlock;
-    const items = body
+    if (!supportedRelTypes.has(type)) {
+      const msg = `Unsupported relationship type "${type}".`;
+      unsupportedRelationships.push({ type, raw: relBlock[0].trim(), message: msg });
+      diagnostics.push({ target: 'all', severity: 'error', message: msg });
+      continue;
+    }
+    const strippedBody = body
+      .split('\n')
+      .map(l => l.replace(/\/\/.*$/, '').trim())
+      .filter(Boolean)
+      .join('\n');
+    const items = strippedBody
       .split(',')
       .map(s => s.trim())
       .filter(Boolean);
@@ -74,11 +88,15 @@ export function parseMasterJdl(jdlContent) {
           builtIn: Boolean(m[6]),
           raw: item,
         });
+      } else {
+        const msg = `Unsupported or malformed ${type} relationship syntax: "${item}".`;
+        unsupportedRelationships.push({ type, raw: item, message: msg });
+        diagnostics.push({ target: 'all', severity: 'error', message: msg });
       }
     }
   }
 
-  return { enums, entities, relationships, diagnostics };
+  return { enums, entities, relationships, unsupportedRelationships, diagnostics };
 }
 
 export function extractEntitySlice(jdlContent, requestedEntities, target = 'nhipster') {
@@ -146,21 +164,46 @@ export function extractEntitySlice(jdlContent, requestedEntities, target = 'nhip
     lines.push('}');
   }
 
-  const relevantRels = parsed.relationships.filter(rel => {
-    if (!selected.has(rel.from)) return false;
-    if (target === 'crudforge') {
-      if (rel.builtIn) {
+  const relevantRels = parsed.relationships
+    .filter(rel => {
+      if (!selected.has(rel.from)) return false;
+      if (target === 'crudforge') {
+        if (rel.builtIn) {
+          warnings.push({
+            target: 'crudforge',
+            severity: 'info',
+            message: `Omitted server-managed builtIn relationship "${rel.raw}" for CRUDForge 1.0.3.`,
+          });
+          return false;
+        }
+        if (!selected.has(rel.to)) {
+          warnings.push({
+            target: 'crudforge',
+            severity: 'info',
+            message: `Omitted optional relationship "${rel.raw}" because target entity "${rel.to}" is not in the selected slice.`,
+          });
+          return false;
+        }
+        if (rel.required) {
+          warnings.push({
+            target: 'crudforge',
+            severity: 'warning',
+            message: `CRUDForge 1.0.3 rejects "required" inside relationship declarations ("${rel.raw}"); omitted "required" marker for CRUDForge generation. Enforce required relation validation on the backend and in the Angular form merge zone.`,
+          });
+        }
+        return true;
+      }
+      if (!rel.builtIn && !selected.has(rel.to)) {
         warnings.push({
-          target: 'crudforge',
+          target: 'nhipster',
           severity: 'info',
-          message: `Omitted server-managed builtIn relationship "${rel.raw}" for CRUDForge 1.0.3.`,
+          message: `Omitted optional relationship "${rel.raw}" because target entity "${rel.to}" is not in the selected slice.`,
         });
         return false;
       }
-      return selected.has(rel.to);
-    }
-    return rel.builtIn || selected.has(rel.to);
-  });
+      return true;
+    })
+    .sort((a, b) => `${a.type}:${a.from}:${a.fieldName}:${a.to}`.localeCompare(`${b.type}:${b.from}:${b.fieldName}:${b.to}`));
 
   if (relevantRels.length > 0) {
     lines.push('');

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,12 +16,14 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const masterJdlPath = path.resolve(__dirname, '..', 'Bloom.jdl');
+const validateScriptPath = path.resolve(__dirname, 'validate-jdl.mjs');
 const masterJdl = fs.readFileSync(masterJdlPath, 'utf8');
 
 test('master Bloom.jdl contains 24 entities, 32 enums, and uses NHipster-compatible paginate directive', () => {
   const parsed = parseMasterJdl(masterJdl);
   assert.equal(parsed.entities.size, 24);
   assert.equal(parsed.enums.size, 32);
+  assert.equal(parsed.unsupportedRelationships.length, 0);
   assert.equal(parsed.diagnostics.filter(d => d.severity === 'error').length, 0);
 });
 
@@ -28,6 +31,25 @@ test('flags unsupported pagination directive for pinned NHipster 4.2.0', () => {
   const bad = `${masterJdl}\npagination * with pagination\n`;
   const parsed = parseMasterJdl(bad);
   assert.ok(parsed.diagnostics.some(d => d.target === 'nhipster' && d.severity === 'error'));
+});
+
+test('reports unsupported or malformed relationship syntax explicitly instead of silently skipping it', () => {
+  const withUnsupportedRel = `
+entity Alpha {
+  name String required
+}
+entity Beta {
+  title String required
+}
+relationship ManyToOne {
+  Alpha{beta(title) required} to Beta{alphas(name)}
+}
+`;
+  const parsed = parseMasterJdl(withUnsupportedRel);
+  assert.equal(parsed.unsupportedRelationships.length, 1);
+  assert.ok(
+    parsed.diagnostics.some(d => d.severity === 'error' && d.message.includes('Unsupported or malformed ManyToOne relationship syntax')),
+  );
 });
 
 test('extracts deterministic LifeArea slices for NHipster and CRUDForge', () => {
@@ -45,12 +67,35 @@ test('extracts deterministic LifeArea slices for NHipster and CRUDForge', () => 
   assert.doesNotMatch(cf.output, /paginate/);
 });
 
-test('preserves referenced enums and transitive required relationships', () => {
-  const cf = extractEntitySlice(masterJdl, ['Milestone'], 'crudforge');
-  assert.deepEqual(cf.entities, ['Goal', 'Milestone']);
-  assert.ok(cf.enums.includes('MilestoneStatus'));
-  assert.ok(cf.enums.includes('GoalStatus'));
-  assert.match(cf.output, /Milestone\{goal\(title\)\} to Goal/);
+test('handles relationship-heavy Goal + Milestone + Task slice deterministically with explicit diagnostics', () => {
+  const nhA = extractEntitySlice(masterJdl, ['Goal', 'Milestone', 'Task'], 'nhipster');
+  const nhB = extractEntitySlice(masterJdl, ['Task', 'Milestone', 'Goal'], 'nhipster');
+  assert.equal(nhA.output, nhB.output);
+  assert.deepEqual(nhA.entities, ['Goal', 'Milestone', 'Task']);
+  assert.ok(nhA.enums.includes('GoalStatus'));
+  assert.ok(nhA.enums.includes('MilestoneStatus'));
+  assert.ok(nhA.enums.includes('TaskStatus'));
+  assert.ok(nhA.enums.includes('TaskPriority'));
+  assert.ok(nhA.enums.includes('EffortLevel'));
+  // NHipster preserves required relation semantics verbatim
+  assert.match(nhA.output, /Milestone\{goal\(title\) required\} to Goal/);
+  assert.match(nhA.output, /Task\{goal\(title\)\} to Goal/);
+  assert.match(nhA.output, /Task\{parentTask\(title\)\} to Task/);
+  // Optional relationships to unselected entities (LifeArea, DailyPlan) are explicitly reported
+  assert.ok(nhA.warnings.some(w => w.severity === 'info' && w.message.includes('Omitted optional relationship') && w.message.includes('LifeArea')));
+
+  const cfA = extractEntitySlice(masterJdl, ['Goal', 'Milestone', 'Task'], 'crudforge');
+  const cfB = extractEntitySlice(masterJdl, ['Task', 'Goal', 'Milestone'], 'crudforge');
+  assert.equal(cfA.output, cfB.output);
+  assert.match(cfA.output, /Milestone\{goal\(title\)\} to Goal/);
+  // CRUDForge 1.0.3 limitation on `required` inside relationship declarations is explicitly warned
+  assert.ok(
+    cfA.warnings.some(
+      w => w.target === 'crudforge' && w.severity === 'warning' && w.message.includes('rejects "required" inside relationship declarations'),
+    ),
+  );
+  // Optional relations pointing outside slice are explicitly reported
+  assert.ok(cfA.warnings.some(w => w.severity === 'info' && w.message.includes('Omitted optional relationship')));
 });
 
 test('computes controlled pluralization and flags CRUDForge naive plural mismatches', () => {
@@ -72,26 +117,25 @@ test('enforces overwrite protection unless --force is set', () => {
   fs.unlinkSync(tmpFile);
 });
 
-test('CRUDForge pagination-envelope & version-propagation adapter fixture contract', () => {
-  // Simulates the planned Angular HttpInterceptor adapting Bloom ADR-002 envelope for CRUDForge 1.0.3
-  const bloomApiResponse = {
-    data: [{ id: 1, name: 'Health', sortOrder: 0, isArchived: false, version: 3 }],
-    meta: { page: 0, size: 20, total: 42, totalPages: 3 },
-  };
+test('validate-jdl.mjs fails when pinned parser is missing or when JDL is invalid', () => {
+  // 1. Missing pinned parser must fail (never silently skip)
+  const missingParser = spawnSync(process.execPath, [validateScriptPath, masterJdlPath], {
+    env: { ...process.env, BLOOM_NHIPSTER_ROOT: '/nonexistent/nhipster-root' },
+    encoding: 'utf8',
+  });
+  assert.notEqual(missingParser.status, 0);
+  assert.match(missingParser.stderr, /Pinned generator-jhipster-nodejs@4\.2\.0 not found/);
 
-  const adaptEnvelopeForCrudForge = responseBody => {
-    if (responseBody && Array.isArray(responseBody.data) && responseBody.meta && typeof responseBody.meta.total === 'number') {
-      return {
-        body: responseBody.data,
-        headers: { 'X-Total-Count': String(responseBody.meta.total) },
-      };
-    }
-    return { body: responseBody, headers: {} };
-  };
-
-  const adapted = adaptEnvelopeForCrudForge(bloomApiResponse);
-  assert.equal(adapted.headers['X-Total-Count'], '42');
-  assert.equal(adapted.body.length, 1);
-  assert.equal(adapted.body[0].id, 1);
-  assert.equal(adapted.body[0].version, 3);
+  // 2. Invalid JDL syntax must fail pinned NHipster parser
+  const invalidJdlPath = path.join(os.tmpdir(), `bloom-invalid-${Date.now()}.jdl`);
+  fs.writeFileSync(invalidJdlPath, 'entity Broken {\n  name String required(\n}\n', 'utf8');
+  try {
+    const invalidRun = spawnSync(process.execPath, [validateScriptPath, invalidJdlPath], {
+      env: process.env,
+      encoding: 'utf8',
+    });
+    assert.notEqual(invalidRun.status, 0);
+  } finally {
+    fs.unlinkSync(invalidJdlPath);
+  }
 });

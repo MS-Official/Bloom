@@ -928,9 +928,9 @@
           },
           {
             "name": "version",
-            "required": false,
+            "required": true,
             "in": "query",
-            "description": "Optional expected entity version for atomic soft-delete concurrency control",
+            "description": "Required expected entity version for atomic soft-delete concurrency control",
             "schema": {
               "minimum": 1,
               "example": 1,
@@ -988,7 +988,7 @@
             "bearer": []
           }
         ],
-        "summary": "Soft-delete an owned life area",
+        "summary": "Soft-delete an owned life area (requires expected version)",
         "tags": [
           "life-areas"
         ]
@@ -1537,11 +1537,12 @@
             "type": "number",
             "example": 1,
             "minimum": 1,
-            "description": "Expected entity version for atomic optimistic concurrency control"
+            "description": "Required expected entity version for atomic optimistic concurrency control"
           }
         },
         "required": [
-          "name"
+          "name",
+          "version"
         ]
       },
       "UpdateLifeAreaDto": {
@@ -1587,9 +1588,12 @@
             "type": "number",
             "example": 1,
             "minimum": 1,
-            "description": "Expected entity version for atomic optimistic concurrency control"
+            "description": "Required expected entity version for atomic optimistic concurrency control"
           }
-        }
+        },
+        "required": [
+          "version"
+        ]
       },
       "ArchiveLifeAreaDto": {
         "type": "object",
@@ -1598,9 +1602,12 @@
             "type": "number",
             "example": 1,
             "minimum": 1,
-            "description": "Expected entity version for atomic optimistic concurrency control"
+            "description": "Required expected entity version for atomic optimistic concurrency control"
           }
-        }
+        },
+        "required": [
+          "version"
+        ]
       }
     }
   }

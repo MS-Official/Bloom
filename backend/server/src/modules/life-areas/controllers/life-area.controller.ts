@@ -117,12 +117,12 @@ export class LifeAreaController {
     @Body() dto: ArchiveLifeAreaDto,
     @AuthUser() user: UserDTO,
   ): Promise<LifeAreaResponseDto> {
-    return this.lifeAreaService.archive(id, true, user, dto?.version);
+    return this.lifeAreaService.archive(id, true, dto.version, user);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ operationId: 'lifeAreas_delete', summary: 'Soft-delete an owned life area' })
+  @ApiOperation({ operationId: 'lifeAreas_delete', summary: 'Soft-delete an owned life area (requires expected version)' })
   @ApiParam({ name: 'id', type: Number, example: 1 })
   @ApiResponse({ status: 204, description: 'Life area soft-deleted' })
   @ApiResponse({ status: 400, description: 'Validation error', type: ErrorResponseDto })
@@ -130,6 +130,6 @@ export class LifeAreaController {
   @ApiResponse({ status: 404, description: 'Life area not found', type: ErrorResponseDto })
   @ApiResponse({ status: 409, description: 'Version conflict', type: ErrorResponseDto })
   async remove(@Param('id', ParseIntPipe) id: number, @Query() query: DeleteLifeAreaQueryDto, @AuthUser() user: UserDTO): Promise<void> {
-    await this.lifeAreaService.softDelete(id, user, query?.version);
+    await this.lifeAreaService.softDelete(id, query.version, user);
   }
 }

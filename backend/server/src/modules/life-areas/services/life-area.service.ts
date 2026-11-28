@@ -10,7 +10,7 @@ import { LifeAreaQueryDto } from '../dto/life-area-query.dto';
 import { LifeAreaResponseDto } from '../dto/life-area-response.dto';
 import { ReplaceLifeAreaDto, UpdateLifeAreaDto } from '../dto/update-life-area.dto';
 import { LifeArea } from '../entities/life-area.entity';
-import { LifeAreaMapper } from '../mappers/life-area.mapper';
+import { LifeAreaMapper, LifeAreaRawRow } from '../mappers/life-area.mapper';
 
 const ALLOWED_SORT_FIELDS = ['id', 'name', 'sortOrder', 'isArchived', 'createdDate', 'lastModifiedDate'] as const;
 type LifeAreaSortField = (typeof ALLOWED_SORT_FIELDS)[number];
@@ -25,6 +25,9 @@ const SORT_COLUMN_MAP: Record<LifeAreaSortField, string> = {
 };
 
 const ACTIVE_NAME_UNIQUE_INDEX = 'uq_life_areas_owner_name_active';
+
+const RETURNING_COLUMNS =
+  'id, name, description, color_hex, icon, sort_order, is_archived, version, created_by, created_date, last_modified_by, last_modified_date';
 
 @Injectable()
 export class LifeAreaService {
@@ -142,7 +145,7 @@ export class LifeAreaService {
     return this.executeAtomicUpdate(id, ownerId, updateValues, dto.version, trimmedName);
   }
 
-  async archive(id: number, isArchived: boolean, actor?: AuthenticatedActor, expectedVersion?: number): Promise<LifeAreaResponseDto> {
+  async archive(id: number, isArchived: boolean, expectedVersion: number, actor?: AuthenticatedActor): Promise<LifeAreaResponseDto> {
     const ownerId = requireAuthenticatedUserId(actor);
     const updateValues: QueryDeepPartialEntity<LifeArea> = {
       isArchived,
@@ -154,11 +157,12 @@ export class LifeAreaService {
     return this.executeAtomicUpdate(id, ownerId, updateValues, expectedVersion);
   }
 
-  async softDelete(id: number, actor?: AuthenticatedActor, expectedVersion?: number): Promise<void> {
+  async softDelete(id: number, expectedVersion: number, actor?: AuthenticatedActor): Promise<void> {
+    this.assertValidExpectedVersion(expectedVersion);
     const ownerId = requireAuthenticatedUserId(actor);
     const now = new Date();
 
-    const qb = this.lifeAreaRepository
+    const result = await this.lifeAreaRepository
       .createQueryBuilder()
       .update(LifeArea)
       .set({
@@ -169,58 +173,97 @@ export class LifeAreaService {
       })
       .where('id = :id', { id })
       .andWhere('owner_id = :ownerId', { ownerId })
-      .andWhere('deleted_at IS NULL');
+      .andWhere('deleted_at IS NULL')
+      .andWhere('version = :expectedVersion', { expectedVersion })
+      .execute();
 
-    if (expectedVersion !== undefined) {
-      qb.andWhere('version = :expectedVersion', { expectedVersion });
-    }
-
-    const result = await qb.execute();
     if (!result.affected || result.affected === 0) {
       await this.throwNotFoundOrVersionConflict(id, ownerId, expectedVersion);
     }
   }
 
   /**
-   * Executes a single atomic conditional UPDATE scoped by (id, owner_id, deleted_at IS NULL, [version]).
-   * Guarantees monotonic version increments and prevents lost updates under concurrent writes.
+   * Executes a single atomic conditional UPDATE scoped by (id, owner_id, deleted_at IS NULL, version).
+   * On PostgreSQL, returns the exact committed row via `UPDATE ... RETURNING` with zero post-update read,
+   * guaranteeing response isolation even under concurrent writes or subsequent soft-deletes.
+   * On SQLite (test driver), runs UPDATE + read inside a single write transaction.
    */
   private async executeAtomicUpdate(
     id: number,
     ownerId: number,
     updateValues: QueryDeepPartialEntity<LifeArea>,
-    expectedVersion?: number,
+    expectedVersion: number,
     nameForConflictMessage?: string,
   ): Promise<LifeAreaResponseDto> {
-    const qb = this.lifeAreaRepository
-      .createQueryBuilder()
-      .update(LifeArea)
-      .set(updateValues)
-      .where('id = :id', { id })
-      .andWhere('owner_id = :ownerId', { ownerId })
-      .andWhere('deleted_at IS NULL');
+    this.assertValidExpectedVersion(expectedVersion);
+    const isPostgres = this.lifeAreaRepository.manager.connection.options.type === 'postgres';
 
-    if (expectedVersion !== undefined) {
-      qb.andWhere('version = :expectedVersion', { expectedVersion });
-    }
+    if (isPostgres) {
+      let result;
+      try {
+        result = await this.lifeAreaRepository
+          .createQueryBuilder()
+          .update(LifeArea)
+          .set(updateValues)
+          .where('id = :id', { id })
+          .andWhere('owner_id = :ownerId', { ownerId })
+          .andWhere('deleted_at IS NULL')
+          .andWhere('version = :expectedVersion', { expectedVersion })
+          .returning(RETURNING_COLUMNS)
+          .execute();
+      } catch (error) {
+        if (nameForConflictMessage) {
+          this.rethrowIfDuplicateActiveName(error, nameForConflictMessage);
+        }
+        throw error;
+      }
 
-    try {
-      const result = await qb.execute();
       if (!result.affected || result.affected === 0) {
         await this.throwNotFoundOrVersionConflict(id, ownerId, expectedVersion);
       }
-    } catch (error) {
-      if (nameForConflictMessage) {
-        this.rethrowIfDuplicateActiveName(error, nameForConflictMessage);
+
+      const rawRows = Array.isArray(result.raw) ? (result.raw as LifeAreaRawRow[]) : [];
+      if (rawRows.length === 0) {
+        throw new NotFoundException('LifeArea not found');
       }
-      throw error;
+      return LifeAreaMapper.fromRawRow(rawRows[0]);
     }
 
-    const updated = await this.lifeAreaRepository.findOne({ where: { id, ownerId } });
-    if (!updated) {
-      throw new NotFoundException('LifeArea not found');
+    // SQLite test compatibility: keep UPDATE + read inside a single write transaction
+    return this.lifeAreaRepository.manager.transaction(async manager => {
+      try {
+        const result = await manager
+          .createQueryBuilder()
+          .update(LifeArea)
+          .set(updateValues)
+          .where('id = :id', { id })
+          .andWhere('owner_id = :ownerId', { ownerId })
+          .andWhere('deleted_at IS NULL')
+          .andWhere('version = :expectedVersion', { expectedVersion })
+          .execute();
+
+        if (!result.affected || result.affected === 0) {
+          await this.throwNotFoundOrVersionConflict(id, ownerId, expectedVersion);
+        }
+      } catch (error) {
+        if (nameForConflictMessage) {
+          this.rethrowIfDuplicateActiveName(error, nameForConflictMessage);
+        }
+        throw error;
+      }
+
+      const updated = await manager.findOne(LifeArea, { where: { id, ownerId } });
+      if (!updated) {
+        throw new NotFoundException('LifeArea not found');
+      }
+      return LifeAreaMapper.toResponseDto(updated);
+    });
+  }
+
+  private assertValidExpectedVersion(expectedVersion: number): void {
+    if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
+      throw new BadRequestException('version must be a positive integer');
     }
-    return LifeAreaMapper.toResponseDto(updated);
   }
 
   /**

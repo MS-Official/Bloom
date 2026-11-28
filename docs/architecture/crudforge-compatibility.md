@@ -26,3 +26,21 @@
 - `crudforge generate life-area.crudforge.jdl /tmp/bloom-crudforge-poc/out --mode entity-only --yes` succeeded cleanly (35 files in `0.06s`).
 - `docs/api/openapi.json` accurately exposes all 7 `/api/life-areas` operations, `CreateLifeAreaDto`, `ReplaceLifeAreaDto`, `UpdateLifeAreaDto`, `LifeAreaResponseDto`, `PaginatedLifeAreaResponseDto`, and `ErrorResponseDto`.
 - **Note on Pluralization for Future Entities:** Entities ending in `y` (e.g., `JournalEntry`, `FinanceCategory`) would be naively pluralized by CRUDForge as `journal-entrys` / `finance-categorys`; override `resourceUrl` in merge zones or configure explicit endpoints when those waves are generated.
+
+---
+
+## 3. Verified Generated-Client Interoperability Contract (`crudforge-client.e2e-spec.ts`)
+
+An automated E2E contract test (`backend/server/e2e/crudforge-client.e2e-spec.ts`) invokes the **actual pinned `@team-codeme/crud-forge@1.0.3` CLI** in a disposable temporary workspace, transpiles the real generated `LifeAreaService`, and executes it against the live NestJS `LifeAreasModule` HTTP server.
+
+### Verified Limitations & Required Customizations for Future Frontend Generation
+
+| Limitation in Generated CRUDForge 1.0.3 Output | Required Bloom Customization | Verified in E2E |
+| --- | --- | --- |
+| Default `resourceUrl` uses microservice prefix `/services/life-area/api/life-areas` | Angular `HttpInterceptor` rewrites `/services/<entity>/api/...` → `/api/...` (or set `api.microservice: ""` + `api.baseUrl: /api`) | Yes |
+| `NewLifeArea` sends `{ id: null, ... }` on `POST` and read-only audit fields on `PUT` | Angular `HttpInterceptor` strips `id: null` on `POST` and strips `createdBy/Date`, `lastModifiedBy/Date` on `POST`/`PUT` for NestJS `forbidNonWhitelisted: true` | Yes |
+| `query()` expects raw array + `X-Total-Count` header | Angular `HttpInterceptor` unwraps ADR-002 `{ data, meta }` → `body = data`, `X-Total-Count = String(meta.total)` | Yes |
+| Generated `ILifeArea` does not declare `version` | Add `version?: number;` inside `// cforge-custom-code-start:model-additions` merge zone and propagate `version` on all mutations | Yes |
+| Generated service has no `PATCH`, `archive`, or versioned `DELETE` (`delete(id)` omits `?version=`) | Extend generated service with `partialUpdate(id, dto)`, `archive(id, version)`, and `deleteWithVersion(id, version)` | Yes |
+| CRUDForge 1.0.3 parser rejects `required` inside JDL relationship declarations | `extract-jdl.mjs --target crudforge` emits an explicit `warning` diagnostic when omitting `required`; enforce required relation validation on the backend and in Angular form merge zones | Yes |
+| Error responses must preserve structured `400`/`401`/`404`/`409` payloads | Interceptor passes `ErrorResponseDto` through unchanged for field-level `400` and optimistic-lock `409` handling | Yes |
