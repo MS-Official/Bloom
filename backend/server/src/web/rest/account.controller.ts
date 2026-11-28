@@ -14,7 +14,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 
 import { LoggingInterceptor } from '../../client/interceptors/logging.interceptor';
@@ -38,10 +38,11 @@ export class AccountController {
     description: 'Registered user',
     type: UserDTO,
   })
-  async registerAccount(@Req() req: { user: UserDTO }, @Body() userDTO: UserDTO & { password: string }): Promise<any> {
+  async registerAccount(@Req() req: { user: UserDTO }, @Body() userDTO: UserDTO): Promise<any> {
     return await this.authService.registerNewUser(userDTO);
   }
 
+  @ApiExcludeEndpoint()
   @Get('/activate')
   @ApiBearerAuth()
   @UseGuards(AuthGuard, RolesGuard)
@@ -75,6 +76,7 @@ export class AccountController {
   @ApiResponse({
     status: 200,
     description: 'user retrieved',
+    type: UserDTO,
   })
   async getAccount(@Req() req: { user: UserDTO }): Promise<any> {
     const { user } = req;
@@ -112,6 +114,7 @@ export class AccountController {
     return await this.authService.changePassword(user.login, passwordChange.currentPassword, passwordChange.newPassword);
   }
 
+  @ApiExcludeEndpoint()
   @Post('/account/reset-password/init')
   @ApiBearerAuth()
   @UseGuards(AuthGuard)
@@ -125,6 +128,7 @@ export class AccountController {
     throw new InternalServerErrorException();
   }
 
+  @ApiExcludeEndpoint()
   @Post('/account/reset-password/finish')
   @ApiBearerAuth()
   @UseGuards(AuthGuard)

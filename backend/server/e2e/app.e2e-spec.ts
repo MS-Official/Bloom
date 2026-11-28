@@ -33,7 +33,7 @@ describe('App', () => {
 
   it('/GET public roles OK', () => request(app.getHttpServer()).get('/api/authorities').expect(200));
 
-  it('/GET public users OK', () => request(app.getHttpServer()).get('/api/users').expect(200));
+  it('/GET public users requires authentication (ADR-005)', () => request(app.getHttpServer()).get('/api/users').expect(401));
 
   it('/POST authenticate get jwt authenticate OK', () =>
     request(app.getHttpServer()).post('/api/authenticate').send(testUserLogin).expect(200));
