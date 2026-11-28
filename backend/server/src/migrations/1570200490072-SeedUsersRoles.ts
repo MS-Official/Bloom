@@ -70,11 +70,11 @@ export class SeedUsersRoles1570200490072 implements MigrationInterface {
     const adminRole = await authorityRepository.save(this.role1);
     const userRole = await authorityRepository.save(this.role2);
 
-    const isProd = process.env.BACKEND_ENV === 'prod';
-    if (isProd && !process.env.SEED_ADMIN_PASSWORD && process.env.ALLOW_DEFAULT_SEED_IN_PROD !== 'true') {
-      this.logger.warn(
-        'Skipping default user seeding in prod because SEED_ADMIN_PASSWORD is not set. Authorities (ROLE_ADMIN, ROLE_USER) were seeded.',
-      );
+    const seedUsers = [this.user1, this.user2, this.user3, this.user4];
+    const usersToCreate =
+      process.env.BACKEND_ENV === 'prod' ? seedUsers.filter(user => user.password && user.password !== user.login) : seedUsers;
+    if (usersToCreate.length === 0) {
+      this.logger.warn('No production seed passwords were configured. Only authorities were seeded.');
       return;
     }
 
@@ -84,7 +84,7 @@ export class SeedUsersRoles1570200490072 implements MigrationInterface {
     this.user3.authorities = [adminRole, userRole];
     this.user4.authorities = [userRole];
 
-    const users = await Promise.all([this.user1, this.user2, this.user3, this.user4].map(u => transformPassword({ ...u })));
+    const users = await Promise.all(usersToCreate.map(user => transformPassword({ ...user })));
 
     await userRepository.save(users);
   }

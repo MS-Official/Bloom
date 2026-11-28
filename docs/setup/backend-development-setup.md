@@ -145,4 +145,4 @@ Once running in `dev` mode:
 - Set strong `DB_PASSWORD`, `DB_HOST`, `DB_USERNAME`, and `DB_NAME`.
 - Explicitly configure `CORS_ALLOWED_ORIGINS` to your production frontend origin(s).
 - Keep `SWAGGER_ENABLED=false` (default in `prod`).
-- Never leave default seeded passwords active; either set `SEED_ADMIN_PASSWORD` before initial migration or provision admin users securely.
+- Export a unique, strong `SEED_ADMIN_PASSWORD` before the initial migration, or provision an administrator separately. Docker Compose forwards the exported seed variables. In production the migration only creates a seed account when its own non-default password is configured. Changing a seed variable after the migration runs does not create or reset an account.
