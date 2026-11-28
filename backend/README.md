@@ -4,6 +4,8 @@ This application was generated using JHipster 9.4.0, you can find documentation 
 
 This application was generated using the [NodeJS blueprint](https://github.com/jhipster/generator-jhipster-nodejs) of JHipster 9.4.0, you can find documentation and help at [https://www.jhipster.tech/documentation-archive/v9.4.0](https://www.jhipster.tech/documentation-archive/v9.4.0). For any questions you can refer to the stream lead: [Angelo Manganiello](https://github.com/amanganiello90).
 
+The JHipster generators are scaffold provenance. The application install, build and tests use the committed backend sources. The generators are kept out of the application workspace dependency tree.
+
 ## Project Structure
 
 Node is required for generation and recommended for development. `package.json` is always generated for a better development experience with prettier, commit hooks, scripts and so on.

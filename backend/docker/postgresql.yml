@@ -1,19 +1,23 @@
-# This configuration is intended for development purpose, it's **your** responsibility to harden it for production
+# Development & local PostgreSQL configuration with password auth and persistent volume.
+# Override DB_NAME, DB_USERNAME, DB_PASSWORD via environment variables for non-local environments.
 name: bloomapp
 services:
   postgresql:
     image: postgres:18.6
-    # volumes:
-    #   - ~/volumes/jhipster/bloomApp/postgresql/:/var/lib/postgresql/data/
+    volumes:
+      - bloom_postgres_data:/var/lib/postgresql
     environment:
-      - POSTGRES_USER=bloomApp
-      - POSTGRES_HOST_AUTH_METHOD=trust
+      - POSTGRES_DB=${DB_NAME:-bloomApp}
+      - POSTGRES_USER=${DB_USERNAME:-bloomApp}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-bloom_dev_password}
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 5s
       timeout: 5s
       retries: 10
-    # If you want to expose these ports outside your dev PC,
-    # remove the "127.0.0.1:" prefix
+    # Bound to loopback only; remove "127.0.0.1:" only if remote access is explicitly required
     ports:
       - 127.0.0.1:5432:5432
+
+volumes:
+  bloom_postgres_data:

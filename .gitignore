@@ -1,1 +1,24 @@
+# OS files
 .DS_Store
+Thumbs.db
+Desktop.ini
+
+# Environment files & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# Databases & local data
+*.db
+*.sqlite
+*.sqlite3
+
+# Dependencies, build outputs & coverage
+node_modules/
+dist/
+coverage/
+*.log

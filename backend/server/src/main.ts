@@ -1,20 +1,52 @@
-require('dotenv').config({ path: '.env' });
+import * as path from 'path';
+
+import * as dotenv from 'dotenv';
+
+dotenv.config({ path: path.resolve(__dirname, '..', '.env'), quiet: true });
+
 import { BadRequestException, Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import cloudConfigClient from 'cloud-config-client';
 
 import { AppModule } from './app.module';
-import { config } from './config';
+import { config, getJwtSecret } from './config';
 import { setupSwagger } from './swagger';
+
 const logger: Logger = new Logger('Main');
 const port = process.env.NODE_SERVER_PORT || config.get('server.port');
-const useJHipsterRegistry = config.get('eureka.client.enabled');
+
+function resolveCorsOptions(): boolean | { origin: string[]; credentials: boolean } {
+  const configuredOrigins = process.env.CORS_ALLOWED_ORIGINS;
+  if (configuredOrigins && configuredOrigins.trim().length > 0) {
+    const origins = configuredOrigins
+      .split(',')
+      .map(origin => origin.trim())
+      .filter(Boolean);
+    return { origin: origins, credentials: true };
+  }
+
+  const env = process.env.BACKEND_ENV || 'dev';
+  if (env === 'prod') {
+    return false;
+  }
+
+  return {
+    origin: ['http://localhost:3000', 'http://localhost:4200', 'http://localhost:5173', 'http://localhost:8080', 'http://127.0.0.1:8080'],
+    credentials: true,
+  };
+}
+
+function shouldEnableSwagger(): boolean {
+  if (process.env.SWAGGER_ENABLED !== undefined) {
+    return process.env.SWAGGER_ENABLED === 'true';
+  }
+  return (process.env.BACKEND_ENV || 'dev') !== 'prod';
+}
 
 async function bootstrap(): Promise<void> {
-  loadCloudConfig();
-  registerAsEurekaService();
+  // Fail fast if JWT signing secret is missing or weak
+  getJwtSecret();
 
-  const appOptions = { cors: true };
+  const appOptions = { cors: resolveCorsOptions() };
   const app = await NestFactory.create(AppModule, appOptions);
   app.useGlobalPipes(
     new ValidationPipe({
@@ -23,75 +55,20 @@ async function bootstrap(): Promise<void> {
       forbidUnknownValues: false,
     }),
   );
-  // Disable cache.
-  app.getHttpAdapter().getInstance().set('etag', false);
 
-  logger.log(`The client is not been generated`);
-  setupSwagger(app);
+  // Harden HTTP headers and disable cache ETag
+  const httpInstance = app.getHttpAdapter().getInstance();
+  httpInstance.disable('x-powered-by');
+  httpInstance.set('etag', false);
+
+  if (shouldEnableSwagger()) {
+    setupSwagger(app);
+  } else {
+    logger.log('Swagger UI is disabled for this environment (set SWAGGER_ENABLED=true to enable)');
+  }
 
   await app.listen(port);
   logger.log(`Application listening on port ${port}`);
-}
-
-async function loadCloudConfig(): Promise<void> {
-  if (useJHipsterRegistry) {
-    const endpoint = config.get('cloud.config.uri') || 'http://admin:admin@localhost:8761/config';
-    logger.log(`Loading cloud config from ${endpoint}`);
-
-    const cloudConfig = await cloudConfigClient.load({
-      context: process.env,
-      endpoint,
-      name: config.get('cloud.config.name'),
-      profiles: config.get('cloud.config.profile') || ['prod'],
-      // auth: {
-      //   user: config.get('jhipster.registry.username') || 'admin',
-      //   pass: config.get('jhipster.registry.password') || 'admin'
-      // }
-    });
-    config.addAll(cloudConfig.properties);
-  }
-}
-
-function registerAsEurekaService(): void {
-  if (useJHipsterRegistry) {
-    logger.log(`Registering with eureka ${config.get('cloud.config.uri')}`);
-    const { Eureka } = require('eureka-js-client');
-    const eurekaUrl = require('url').parse(config.get('cloud.config.uri'));
-    const client = new Eureka({
-      instance: {
-        app: config.get('eureka.instance.appname'),
-        instanceId: config.get('eureka.instance.instanceId'),
-        hostName: config.get('ipAddress') || 'localhost',
-        ipAddr: config.get('ipAddress') || '127.0.0.1',
-        status: `UP`,
-        port: {
-          $: port,
-          '@enabled': 'true',
-        },
-        vipAddress: config.get('ipAddress') || 'localhost',
-        homePageUrl: `http://${config.get('ipAddress')}:${port}/`,
-        dataCenterInfo: {
-          '@class': 'com.netflix.appinfo.InstanceInfo$DefaultDataCenterInfo',
-          name: 'MyOwn',
-        },
-      },
-      eureka: {
-        // eureka server host / port
-        host: eurekaUrl.hostname || '127.0.0.1',
-        port: eurekaUrl.port || 8761,
-        servicePath: '/eureka/apps',
-      },
-      requestMiddleware: (requestOpts: any, done: (requestOpts: any) => void): void => {
-        requestOpts.auth = {
-          user: config.get('jhipster.registry.username') || 'admin',
-          password: config.get('jhipster.registry.password') || 'admin',
-        };
-        done(requestOpts);
-      },
-    });
-    client.logger.level('debug');
-    client.start((error: Error) => logger.log(error || 'Eureka registration complete'));
-  }
 }
 
 bootstrap();
