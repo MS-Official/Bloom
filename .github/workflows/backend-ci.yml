@@ -38,7 +38,7 @@ jobs:
         run: |
           rm -rf /tmp/bloom-generators
           mkdir -p /tmp/bloom-generators
-          npm --prefix /tmp/bloom-generators install --no-save --no-audit --no-fund generator-jhipster-nodejs@4.2.0 @team-codeme/crud-forge@1.0.3
+          npm --prefix /tmp/bloom-generators install --no-save --no-audit --no-fund generator-jhipster-nodejs@4.2.0 generator-jhipster@9.4.0 @team-codeme/crud-forge@1.0.3
       - name: Run HTTP E2E and actual CRUDForge 1.0.3 client contract tests
         env:
           BLOOM_CRUDFORGE_BIN: /tmp/bloom-generators/node_modules/.bin/crudforge

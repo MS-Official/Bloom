@@ -74,12 +74,20 @@ if (nhipsterPkg.version !== EXPECTED_NHIPSTER_VERSION) {
   process.exit(1);
 }
 
-const jhipsterRoot = path.join(nhipsterRoot, 'node_modules', 'generator-jhipster');
-const jhipsterPkgPath = path.join(jhipsterRoot, 'package.json');
+const nhipsterRequire = createRequire(nhipsterPkgPath);
+let jhipsterPkgPath;
+try {
+  jhipsterPkgPath = nhipsterRequire.resolve('generator-jhipster/package.json');
+} catch {
+  console.error(`[ERROR] generator-jhipster JDL parser could not be resolved from ${nhipsterRoot}.`);
+  process.exit(1);
+}
+
+const jhipsterRoot = path.dirname(jhipsterPkgPath);
 const jhipsterJdlPath = path.join(jhipsterRoot, 'dist', 'lib', 'jdl', 'index.js');
 
-if (!fs.existsSync(jhipsterPkgPath) || !fs.existsSync(jhipsterJdlPath)) {
-  console.error(`[ERROR] Nested generator-jhipster JDL parser missing under ${jhipsterRoot}.`);
+if (!fs.existsSync(jhipsterJdlPath)) {
+  console.error(`[ERROR] generator-jhipster JDL parser entrypoint missing at ${jhipsterJdlPath}.`);
   process.exit(1);
 }
 
