@@ -1,18 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsDefined, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsDefined, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 
+import { MAX_ENTITY_VERSION, MIN_ENTITY_VERSION, parseStrictEntityVersionQuery } from '../../../common/validation/version.util';
 import { CreateLifeAreaDto } from './create-life-area.dto';
-
-function parseStrictPositiveIntQuery(value: unknown): unknown {
-  if (typeof value === 'number') {
-    return value;
-  }
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    return Number(value.trim());
-  }
-  return value;
-}
 
 export class UpdateLifeAreaDto {
   @ApiPropertyOptional({ example: 'Health & Rest', maxLength: 80, description: 'Non-null, non-blank name when provided' })
@@ -53,10 +44,16 @@ export class UpdateLifeAreaDto {
   @IsBoolean()
   isArchived?: boolean;
 
-  @ApiProperty({ example: 1, minimum: 1, description: 'Required expected entity version for atomic optimistic concurrency control' })
+  @ApiProperty({
+    example: 1,
+    minimum: MIN_ENTITY_VERSION,
+    maximum: MAX_ENTITY_VERSION,
+    description: `Required expected entity version (${MIN_ENTITY_VERSION}..${MAX_ENTITY_VERSION}) for atomic optimistic concurrency control`,
+  })
   @IsDefined({ message: 'version is required' })
   @IsInt()
-  @Min(1)
+  @Min(MIN_ENTITY_VERSION)
+  @Max(MAX_ENTITY_VERSION)
   version: number;
 }
 
@@ -67,30 +64,44 @@ export class ReplaceLifeAreaDto extends CreateLifeAreaDto {
   @Min(1)
   id?: number;
 
-  @ApiProperty({ example: 1, minimum: 1, description: 'Required expected entity version for atomic optimistic concurrency control' })
+  @ApiProperty({
+    example: 1,
+    minimum: MIN_ENTITY_VERSION,
+    maximum: MAX_ENTITY_VERSION,
+    description: `Required expected entity version (${MIN_ENTITY_VERSION}..${MAX_ENTITY_VERSION}) for atomic optimistic concurrency control`,
+  })
   @IsDefined({ message: 'version is required' })
   @IsInt()
-  @Min(1)
+  @Min(MIN_ENTITY_VERSION)
+  @Max(MAX_ENTITY_VERSION)
   version: number;
 }
 
 export class ArchiveLifeAreaDto {
-  @ApiProperty({ example: 1, minimum: 1, description: 'Required expected entity version for atomic optimistic concurrency control' })
+  @ApiProperty({
+    example: 1,
+    minimum: MIN_ENTITY_VERSION,
+    maximum: MAX_ENTITY_VERSION,
+    description: `Required expected entity version (${MIN_ENTITY_VERSION}..${MAX_ENTITY_VERSION}) for atomic optimistic concurrency control`,
+  })
   @IsDefined({ message: 'version is required' })
   @IsInt()
-  @Min(1)
+  @Min(MIN_ENTITY_VERSION)
+  @Max(MAX_ENTITY_VERSION)
   version: number;
 }
 
 export class DeleteLifeAreaQueryDto {
   @ApiProperty({
     example: 1,
-    minimum: 1,
-    description: 'Required expected entity version for atomic soft-delete concurrency control',
+    minimum: MIN_ENTITY_VERSION,
+    maximum: MAX_ENTITY_VERSION,
+    description: `Required expected entity version (${MIN_ENTITY_VERSION}..${MAX_ENTITY_VERSION}) for atomic soft-delete concurrency control`,
   })
   @IsDefined({ message: 'version query parameter is required' })
-  @Transform(({ value }) => parseStrictPositiveIntQuery(value))
+  @Transform(({ value }) => parseStrictEntityVersionQuery(value))
   @IsInt()
-  @Min(1)
+  @Min(MIN_ENTITY_VERSION)
+  @Max(MAX_ENTITY_VERSION)
   version: number;
 }

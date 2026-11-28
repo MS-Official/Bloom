@@ -17,5 +17,6 @@
 | OpenAPI 3.0 export & drift check | `npm run openapi:export -w server && git diff --exit-code docs/api/openapi.json` | **PASS** (deterministic byte-for-byte match) |
 | Production security audit | `npm audit --omit=dev --audit-level=high` | **PASS** (`0 vulnerabilities`) |
 | HTTP E2E + actual CRUDForge 1.0.3 client contract | `npm run test:e2e -w server -- --runInBand` | **PASS** (`6/6` suites, `34/34` tests including `crudforge-client.e2e-spec.ts`) |
-| PostgreSQL 18.6 concurrency & response isolation | `npm run test:e2e:postgres -w server` | **PASS** (`1/1` suite, `6/6` tests: `UPDATE ... RETURNING` isolation, update-vs-delete, mandatory version, duplicate-name 409) |
+| PostgreSQL 18.6 concurrency, response isolation & version boundary/overflow | `npm run test:e2e:postgres -w server` | **PASS** (`1/1` suite, `8/8` tests: `UPDATE ... RETURNING` isolation, update-vs-delete, mandatory bounded version `[1, 2147483647]`, max-version `2147483647` overflow guard, duplicate-name 409) |
+| Unit tests (incl. `version.util.spec.ts`) | `npm test -w server -- --runInBand` | **PASS** (`8/8` suites, `22/22` tests) |
 | JDL extraction & mandatory pinned NHipster 4.2.0 parser | `node --test jdl/scripts/jdl-utils.test.mjs && node jdl/scripts/validate-jdl.mjs jdl/Bloom.jdl` | **PASS** (`8/8` tests incl. negative parser checks; `24/24` entities parsed) |

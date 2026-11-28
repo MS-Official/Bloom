@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 
 import { PaginatedResponseDto, parseSortParam } from '../../../common/dto/pagination.dto';
 import { AuthenticatedActor, assertOwnedOrNotFound, requireAuthenticatedUserId } from '../../../common/security/ownership.util';
+import { assertValidEntityVersion, MAX_ENTITY_VERSION } from '../../../common/validation/version.util';
 import { CreateLifeAreaDto } from '../dto/create-life-area.dto';
 import { LifeAreaQueryDto } from '../dto/life-area-query.dto';
 import { LifeAreaResponseDto } from '../dto/life-area-response.dto';
@@ -158,7 +159,7 @@ export class LifeAreaService {
   }
 
   async softDelete(id: number, expectedVersion: number, actor?: AuthenticatedActor): Promise<void> {
-    this.assertValidExpectedVersion(expectedVersion);
+    assertValidEntityVersion(expectedVersion);
     const ownerId = requireAuthenticatedUserId(actor);
     const now = new Date();
 
@@ -175,6 +176,7 @@ export class LifeAreaService {
       .andWhere('owner_id = :ownerId', { ownerId })
       .andWhere('deleted_at IS NULL')
       .andWhere('version = :expectedVersion', { expectedVersion })
+      .andWhere('version < :maxVersion', { maxVersion: MAX_ENTITY_VERSION })
       .execute();
 
     if (!result.affected || result.affected === 0) {
@@ -183,7 +185,7 @@ export class LifeAreaService {
   }
 
   /**
-   * Executes a single atomic conditional UPDATE scoped by (id, owner_id, deleted_at IS NULL, version).
+   * Executes a single atomic conditional UPDATE scoped by (id, owner_id, deleted_at IS NULL, version, version < MAX_ENTITY_VERSION).
    * On PostgreSQL, returns the exact committed row via `UPDATE ... RETURNING` with zero post-update read,
    * guaranteeing response isolation even under concurrent writes or subsequent soft-deletes.
    * On SQLite (test driver), runs UPDATE + read inside a single write transaction.
@@ -195,7 +197,7 @@ export class LifeAreaService {
     expectedVersion: number,
     nameForConflictMessage?: string,
   ): Promise<LifeAreaResponseDto> {
-    this.assertValidExpectedVersion(expectedVersion);
+    assertValidEntityVersion(expectedVersion);
     const isPostgres = this.lifeAreaRepository.manager.connection.options.type === 'postgres';
 
     if (isPostgres) {
@@ -209,6 +211,7 @@ export class LifeAreaService {
           .andWhere('owner_id = :ownerId', { ownerId })
           .andWhere('deleted_at IS NULL')
           .andWhere('version = :expectedVersion', { expectedVersion })
+          .andWhere('version < :maxVersion', { maxVersion: MAX_ENTITY_VERSION })
           .returning(RETURNING_COLUMNS)
           .execute();
       } catch (error) {
@@ -240,6 +243,7 @@ export class LifeAreaService {
           .andWhere('owner_id = :ownerId', { ownerId })
           .andWhere('deleted_at IS NULL')
           .andWhere('version = :expectedVersion', { expectedVersion })
+          .andWhere('version < :maxVersion', { maxVersion: MAX_ENTITY_VERSION })
           .execute();
 
         if (!result.affected || result.affected === 0) {
@@ -260,17 +264,11 @@ export class LifeAreaService {
     });
   }
 
-  private assertValidExpectedVersion(expectedVersion: number): void {
-    if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
-      throw new BadRequestException('version must be a positive integer');
-    }
-  }
-
   /**
-   * Distinguishes between missing/foreign/deleted records (404) and stale version conflicts (409)
-   * without ever exposing foreign-owner records.
+   * Distinguishes between missing/foreign/deleted records (404), maximum-version exhaustion (409),
+   * and stale version conflicts (409) without ever exposing foreign-owner records.
    */
-  private async throwNotFoundOrVersionConflict(id: number, ownerId: number, expectedVersion?: number): Promise<never> {
+  private async throwNotFoundOrVersionConflict(id: number, ownerId: number, expectedVersion: number): Promise<never> {
     const liveOwned = await this.lifeAreaRepository
       .createQueryBuilder('lifeArea')
       .select(['lifeArea.id', 'lifeArea.version'])
@@ -281,6 +279,11 @@ export class LifeAreaService {
 
     if (!liveOwned) {
       throw new NotFoundException('LifeArea not found');
+    }
+    if (liveOwned.version >= MAX_ENTITY_VERSION && expectedVersion === liveOwned.version) {
+      throw new ConflictException(
+        `Version exhausted: record has reached maximum version ${MAX_ENTITY_VERSION} and cannot be incremented further`,
+      );
     }
     throw new ConflictException(`Version conflict: expected ${expectedVersion}, current is ${liveOwned.version}`);
   }

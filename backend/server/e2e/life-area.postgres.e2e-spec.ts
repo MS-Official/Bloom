@@ -6,12 +6,14 @@ import { DataSource } from 'typeorm';
 
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { MAX_ENTITY_VERSION } from '../src/common/validation/version.util';
 import { LifeAreaService } from '../src/modules/life-areas/services/life-area.service';
 
 describe('LifeAreasModule — Real PostgreSQL 18 Concurrency, Response Isolation & Unique-Index Regression', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   let userToken: string;
+  let adminToken: string;
 
   const loginAs = async (username: string, password: string): Promise<string> => {
     const res = await request(app.getHttpServer()).post('/api/authenticate').send({ username, password, rememberMe: false }).expect(200);
@@ -30,6 +32,7 @@ describe('LifeAreasModule — Real PostgreSQL 18 Concurrency, Response Isolation
     dataSource = moduleFixture.get(DataSource);
     expect(dataSource.options.type).toBe('postgres');
     userToken = await loginAs('user', 'user');
+    adminToken = await loginAs('admin', 'admin');
   });
 
   afterAll(async () => {
@@ -303,5 +306,168 @@ describe('LifeAreasModule — Real PostgreSQL 18 Concurrency, Response Isolation
 
     const pair = [putRes.status, delRes.status];
     expect((pair[0] === 200 && pair[1] === 409) || (pair[0] === 204 && pair[1] === 404) || (pair[0] === 404 && pair[1] === 204)).toBe(true);
+  });
+
+  it('rejects out-of-range, unsafe, and invalid versions with structured HTTP 400 across PUT, PATCH, archive, and DELETE on PostgreSQL', async () => {
+    const created = (
+      await request(app.getHttpServer())
+        .post('/api/life-areas')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: `VersionBounds-${Date.now()}`, description: 'original', sortOrder: 1 })
+        .expect(201)
+    ).body;
+
+    const invalidBodyVersions: unknown[] = [
+      undefined,
+      null,
+      0,
+      -1,
+      1.5,
+      MAX_ENTITY_VERSION + 1,
+      9007199254740992,
+      'abc',
+      '2147483648',
+      '9007199254740992',
+    ];
+
+    for (const badVersion of invalidBodyVersions) {
+      const putBody: Record<string, unknown> = { id: created.id, name: created.name };
+      const patchBody: Record<string, unknown> = { description: 'should-not-persist' };
+      const archiveBody: Record<string, unknown> = {};
+      if (badVersion !== undefined) {
+        putBody.version = badVersion;
+        patchBody.version = badVersion;
+        archiveBody.version = badVersion;
+      }
+
+      const putRes = await request(app.getHttpServer())
+        .put(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send(putBody)
+        .expect(400);
+      expect(putRes.body).toMatchObject({ statusCode: 400, error: 'Bad Request' });
+      expect(putRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
+
+      const patchRes = await request(app.getHttpServer())
+        .patch(`/api/life-areas/${created.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send(patchBody)
+        .expect(400);
+      expect(patchRes.body).toMatchObject({ statusCode: 400, error: 'Bad Request' });
+      expect(patchRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
+
+      const archiveRes = await request(app.getHttpServer())
+        .post(`/api/life-areas/${created.id}/archive`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send(archiveBody)
+        .expect(400);
+      expect(archiveRes.body).toMatchObject({ statusCode: 400, error: 'Bad Request' });
+      expect(archiveRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
+    }
+
+    const invalidQueryStrings = [
+      '',
+      '?version=',
+      '?version=null',
+      '?version=0',
+      '?version=-1',
+      '?version=1.5',
+      `?version=${MAX_ENTITY_VERSION + 1}`,
+      '?version=9007199254740992',
+      '?version=99999999999999999999',
+      '?version=abc',
+    ];
+    for (const qs of invalidQueryStrings) {
+      const delRes = await request(app.getHttpServer())
+        .delete(`/api/life-areas/${created.id}${qs}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(400);
+      expect(delRes.body).toMatchObject({ statusCode: 400, error: 'Bad Request' });
+      expect(delRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
+    }
+
+    // Verify no mutation occurred and stale/foreign semantics remain intact
+    const intact = (
+      await request(app.getHttpServer()).get(`/api/life-areas/${created.id}`).set('Authorization', `Bearer ${userToken}`).expect(200)
+    ).body;
+    expect(intact.version).toBe(1);
+    expect(intact.description).toBe('original');
+    expect(intact.isArchived).toBe(false);
+
+    // Foreign user still receives 404 (not 409) with valid in-range version
+    await request(app.getHttpServer())
+      .patch(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ description: 'foreign', version: 1 })
+      .expect(404);
+  });
+
+  it('prevents PostgreSQL int4 overflow at stored version 2147483647 with structured HTTP 409 and leaves the row unchanged', async () => {
+    const created = (
+      await request(app.getHttpServer())
+        .post('/api/life-areas')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: `MaxVersion-${Date.now()}`, description: 'at-max-int4', sortOrder: 5 })
+        .expect(201)
+    ).body;
+
+    // Position the fixture directly at PostgreSQL signed int4 max (2147483647)
+    await dataSource.query('UPDATE life_areas SET version = $1 WHERE id = $2', [MAX_ENTITY_VERSION, created.id]);
+
+    // All four mutations with expected version 2147483647 must return structured 409 (never PG 22003 / HTTP 500)
+    const putRes = await request(app.getHttpServer())
+      .put(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ id: created.id, name: `${created.name}-mutated`, version: MAX_ENTITY_VERSION })
+      .expect(409);
+    expect(putRes.body).toMatchObject({ statusCode: 409, error: 'Conflict' });
+    expect(putRes.body.message).toContain('Version exhausted');
+
+    const patchRes = await request(app.getHttpServer())
+      .patch(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ description: 'should-not-overflow', version: MAX_ENTITY_VERSION })
+      .expect(409);
+    expect(patchRes.body).toMatchObject({ statusCode: 409, error: 'Conflict' });
+    expect(patchRes.body.message).toContain('Version exhausted');
+
+    const archiveRes = await request(app.getHttpServer())
+      .post(`/api/life-areas/${created.id}/archive`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ version: MAX_ENTITY_VERSION })
+      .expect(409);
+    expect(archiveRes.body).toMatchObject({ statusCode: 409, error: 'Conflict' });
+    expect(archiveRes.body.message).toContain('Version exhausted');
+
+    const delRes = await request(app.getHttpServer())
+      .delete(`/api/life-areas/${created.id}?version=${MAX_ENTITY_VERSION}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(409);
+    expect(delRes.body).toMatchObject({ statusCode: 409, error: 'Conflict' });
+    expect(delRes.body.message).toContain('Version exhausted');
+
+    // Ordinary stale version (e.g., 1) still returns ordinary version conflict 409
+    const staleRes = await request(app.getHttpServer())
+      .patch(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ description: 'stale', version: 1 })
+      .expect(409);
+    expect(staleRes.body.message).toContain('Version conflict');
+
+    // Foreign user still receives 404 (never discloses version exhaustion)
+    await request(app.getHttpServer())
+      .patch(`/api/life-areas/${created.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ description: 'foreign', version: MAX_ENTITY_VERSION })
+      .expect(404);
+
+    // Confirm database row is completely unchanged
+    const persisted = (
+      await request(app.getHttpServer()).get(`/api/life-areas/${created.id}`).set('Authorization', `Bearer ${userToken}`).expect(200)
+    ).body;
+    expect(persisted.version).toBe(MAX_ENTITY_VERSION);
+    expect(persisted.name).toBe(created.name);
+    expect(persisted.description).toBe('at-max-int4');
+    expect(persisted.isArchived).toBe(false);
   });
 });

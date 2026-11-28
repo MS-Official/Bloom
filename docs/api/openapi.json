@@ -930,9 +930,10 @@
             "name": "version",
             "required": true,
             "in": "query",
-            "description": "Required expected entity version for atomic soft-delete concurrency control",
+            "description": "Required expected entity version (1..2147483647) for atomic soft-delete concurrency control",
             "schema": {
               "minimum": 1,
+              "maximum": 2147483647,
               "example": 1,
               "type": "number"
             }
@@ -1537,7 +1538,8 @@
             "type": "number",
             "example": 1,
             "minimum": 1,
-            "description": "Required expected entity version for atomic optimistic concurrency control"
+            "maximum": 2147483647,
+            "description": "Required expected entity version (1..2147483647) for atomic optimistic concurrency control"
           }
         },
         "required": [
@@ -1588,7 +1590,8 @@
             "type": "number",
             "example": 1,
             "minimum": 1,
-            "description": "Required expected entity version for atomic optimistic concurrency control"
+            "maximum": 2147483647,
+            "description": "Required expected entity version (1..2147483647) for atomic optimistic concurrency control"
           }
         },
         "required": [
@@ -1602,7 +1605,8 @@
             "type": "number",
             "example": 1,
             "minimum": 1,
-            "description": "Required expected entity version for atomic optimistic concurrency control"
+            "maximum": 2147483647,
+            "description": "Required expected entity version (1..2147483647) for atomic optimistic concurrency control"
           }
         },
         "required": [

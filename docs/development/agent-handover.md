@@ -67,3 +67,18 @@ All five findings from Codex's final review (`#issuecomment-7241822627` on `f390
 5. **Safe JDL relationship transformation (`jdl-utils.mjs`, `jdl-utils.test.mjs`):** Malformed/unsupported relationship syntax now emits explicit `error` diagnostics instead of being silently skipped; optional relationships to unselected entities emit explicit `info` diagnostics; CRUDForge 1.0.3 `required` relationship limitation emits an explicit `warning` diagnostic; verified deterministically on a `Goal` + `Milestone` + `Task` slice (`8/8` JDL tests passed).
 
 - **Status:** PR #14 remains **OPEN** on `feature/jdl-domain-foundation` and Issue #3 remains **In progress** awaiting independent Codex re-review. Wave 2 remains paused.
+
+## 7. Independent verification of 4069020
+
+Codex reviewed `406902035d658a664dfc87298f73b65e46fa18e4` on PR #14. The original response race and Linux parser issue are resolved, and the generated-client contract tests passed. The new PostgreSQL boundary regression returned 500 on all four LifeArea mutations for integer values outside PostgreSQL's range. Issue #3 remains In progress. No integration or Wave 2 planning proceeded. Continue with the [focused correction prompt and verification matrix](wave-1-final-review.md#independent-verification-of-4069020). [PR review](https://github.com/MS-Official/Bloom/pull/14#issuecomment-7242613325)
+
+## 8. Final Version Boundary, Overflow Guard & API Contract Alignment (Antigravity)
+
+Resolved the remaining blocking version-boundary finding from Codex's review (`#issuecomment-7242613325` on `4069020`):
+
+1. **Shared signed 32-bit version bounds (`backend/server/src/common/validation/version.util.ts`):** Defined `MIN_ENTITY_VERSION = 1`, `MAX_ENTITY_VERSION = 2147483647`, `isValidEntityVersion`, `assertValidEntityVersion`, and `parseStrictEntityVersionQuery`, applied identically across `UpdateLifeAreaDto`, `ReplaceLifeAreaDto`, `ArchiveLifeAreaDto`, `DeleteLifeAreaQueryDto`, and `LifeAreaService` (with `minimum: 1`, `maximum: 2147483647` emitted in `docs/api/openapi.json`). Added unit tests in `backend/server/test/common/version.util.spec.ts`.
+2. **Atomic maximum-version overflow protection (`life-area.service.ts`):** Added `.andWhere('version < :maxVersion', { maxVersion: MAX_ENTITY_VERSION })` to all conditional `UPDATE` predicates (`PUT`, `PATCH`, `archive`, `DELETE`). Records at stored version `2147483647` remain unchanged and return structured HTTP `409 Conflict` (`"Version exhausted: record has reached maximum version 2147483647 and cannot be incremented further"`) rather than PostgreSQL overflow error `22003` / HTTP `500`, while foreign/missing/deleted records continue to return `404`.
+3. **API contract & OpenAPI alignment:** Updated `docs/api/api-contract-specification.md` (mandatory bounded version `[1, 2147483647]`, version locations, exact `400`/`404`/`409` conflict/exhaustion semantics, `UPDATE ... RETURNING` response isolation, numeric `id` example) and regenerated `docs/api/openapi.json`.
+4. **PostgreSQL 18.6 boundary & overflow E2E coverage (`life-area.postgres.e2e-spec.ts`):** Expanded suite to `8/8` passing tests covering all invalid/out-of-range/unsafe versions (`missing`, `null`, `0`, `-1`, `1.5`, `2147483648`, `9007199254740992`, non-numeric and overflow strings) across `PUT`, `PATCH`, `archive`, and `DELETE`, plus explicit stored-version `2147483647` overflow protection.
+
+- **Status:** PR #14 remains **OPEN** on `feature/jdl-domain-foundation` and Issue #3 remains **In progress** awaiting independent Codex re-review. Wave 2 remains paused.

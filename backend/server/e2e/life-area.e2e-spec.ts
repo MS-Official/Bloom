@@ -115,7 +115,7 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
         .expect(201)
     ).body;
 
-    const invalidBodyVersions: unknown[] = [undefined, null, 0, -1, 1.5, '1', 'abc'];
+    const invalidBodyVersions: unknown[] = [undefined, null, 0, -1, 1.5, 2147483648, 9007199254740992, '1', '2147483648', 'abc'];
     for (const badVersion of invalidBodyVersions) {
       const putPayload: Record<string, unknown> = { id: created.id, name: 'MandatoryVersion' };
       const patchPayload: Record<string, unknown> = { description: 'updated' };
@@ -148,7 +148,18 @@ describe('LifeAreasModule (Stage 1 PoC — unmocked guards, ownership, paginatio
       expect(archiveRes.body.details.some((d: { field: string }) => d.field === 'version')).toBe(true);
     }
 
-    for (const badQuery of ['', '?version=', '?version=null', '?version=0', '?version=-2', '?version=1.5', '?version=abc']) {
+    for (const badQuery of [
+      '',
+      '?version=',
+      '?version=null',
+      '?version=0',
+      '?version=-2',
+      '?version=1.5',
+      '?version=2147483648',
+      '?version=9007199254740992',
+      '?version=99999999999999999999',
+      '?version=abc',
+    ]) {
       const delRes = await request(app.getHttpServer())
         .delete(`/api/life-areas/${created.id}${badQuery}`)
         .set('Authorization', `Bearer ${userToken}`)

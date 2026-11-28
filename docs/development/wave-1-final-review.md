@@ -26,3 +26,21 @@ Continue on the existing PR #14 branch from the current remote head. Keep the ap
 3. Provision and verify the exact NHipster parser in isolated Linux CI. Fail when the parser is missing, its version is wrong, or it rejects the source. Test unsupported relationship reporting and preservation of required constraints, including target limitations.
 4. Generate the pinned CRUDForge LifeArea client in a disposable workspace and test the actual service plus a test-only adapter. Demonstrate the explicit resource URL, JWT, numeric IDs, envelope totals, version round trips, mutation methods and structured 400/409 handling. Keep production frontend outside scope.
 5. Push corrections to PR #14 and provide the new head SHA and CI evidence. Keep Wave 2 and any merge pending independent re-review.
+
+## Independent verification of 4069020
+
+Reviewed `406902035d658a664dfc87298f73b65e46fa18e4`. **Hold integration.** [PR #14 review](https://github.com/MS-Official/Bloom/pull/14#issuecomment-7242613325)
+
+| Finding | Disposition |
+| --- | --- |
+| Mutation response isolation | Resolved. PostgreSQL returns the row from the conditional update. The controlled sequential-update and update/delete interleavings passed. The mapper selects public response fields. SQLite uses a transactional update and read. |
+| Mandatory version enforcement | Partially resolved. Required-version and concurrent-write tests pass. A new PostgreSQL boundary test returned structured 500 for 2147483648 and 9007199254740992 on PUT, PATCH, archive and DELETE. Expected result is a structured 400. The shared API specification still describes optional PUT/PATCH versions and a different conflict payload. |
+| Pinned Linux parser | Resolved. The hosted job log and isolated local validation confirm NHipster 4.2.0 with JHipster 9.4.0 parsed all 24 entities. Hosted CI uses the hoisted layout and local validation uses the nested layout. Missing tool, wrong NHipster version and invalid input failed in isolation. |
+| CRUDForge 1.0.3 | Resolved for this backend spike. The test generates and executes the service against live NestJS. The test adapter supplies JWT, URL rewriting, pagination conversion and additional versioned mutation methods. Production Angular integration is separate work. |
+| Safe extraction | Resolved for Wave 1. Goal, Milestone and Task output was deterministic and overwrite was refused. The NHipster slice retained the required Goal relation. The CRUDForge slice emitted a warning and removed the unsupported marker. During future form integration, require the Goal selection and preserve field errors. Backend DTO enforcement and a non-null, owner-validated relationship remain authoritative. |
+
+Independent checks passed clean installation, compilation, lint with existing warnings, 19 unit tests, 34 HTTP/generated-client tests, six checked-in PostgreSQL tests, PostgreSQL migration up/down/up, eight JDL tests and byte-for-byte OpenAPI regeneration. The additional version-boundary test failed. Production audit was clean. The full audit reported 19 moderate development findings. [Hosted CI](https://github.com/MS-Official/Bloom/actions/runs/46166418812)
+
+### Focused Antigravity correction prompt
+
+Continue on PR #14. Apply one shared expected-version bound compatible with the PostgreSQL integer column to PUT, PATCH, archive and DELETE input validation, service checks and OpenAPI. Reject versions outside the bound with structured 400 before any mutation SQL executes. Define and test controlled behavior when a stored version reaches the maximum representable value. Add PostgreSQL regression tests for 2147483648 and 9007199254740992 on all four endpoints, plus a maximum-version test. Preserve valid-current success, stale-live 409, foreign/missing/deleted 404 and exact mutation responses. Update the API contract and synchronization documentation with the mandatory token and actual conflict response. Leave PR #14 open for review at the new head. Wave 2 planning follows successful Wave 1 integration.
