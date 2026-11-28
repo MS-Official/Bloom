@@ -4,4 +4,4 @@ Google Antigravity is the independent reviewer. Apply the shared [development in
 
 Review module boundaries, ownership and role checks, input validation, secret handling, migration safety, OpenAPI and JDL/GDL compatibility, and regression coverage. Check the recorded install, compilation, unit, end-to-end and production audit results. Treat proposed decisions as pending until the product owner records approval.
 
-Report actionable findings by severity with file and line references and the expected correction. If there are no findings, state that and list verification gaps. Re-review the current head after changes. Leave implementation to Codex and GitHub approval to an authorized independent reviewer.
+Report actionable findings by severity with file and line references and the expected correction. If there are no findings, state that and list verification gaps. Re-review the current head after changes. Leave implementation to Codex. Record findings as review evidence for the product owner. Do not submit a GitHub approval as the author.
