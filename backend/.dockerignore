@@ -1,0 +1,16 @@
+.git
+Dockerfile
+.dockerignore
+node_modules
+yarn.lock
+
+server/node_modules
+server/dist
+server/.env
+server/yarn.lock
+
+client/node_modules
+client/yarn.lock
+
+tmp/
+target

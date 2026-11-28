@@ -1,0 +1,31 @@
+{
+  "generator-jhipster": {
+    "applicationType": "monolith",
+    "authenticationType": "jwt",
+    "baseName": "bloomApp",
+    "blueprints": [
+      {
+        "name": "generator-jhipster-nodejs",
+        "version": "4.2.0"
+      }
+    ],
+    "clientFramework": "no",
+    "clientTestFrameworks": null,
+    "clientTheme": null,
+    "creationTimestamp": 1795844741722,
+    "databaseType": "sql",
+    "defaultCommand": "app",
+    "entities": [],
+    "jhipsterVersion": "9.4.0",
+    "microfrontend": null,
+    "microfrontends": [],
+    "prodDatabaseType": "postgresql",
+    "serverPort": null,
+    "skipClient": true,
+    "withAdminUi": null
+  },
+  "generator-jhipster-nodejs": {
+    "blueprintVersion": "4.2.0",
+    "nodejsVersion": "4.2.0"
+  }
+}
