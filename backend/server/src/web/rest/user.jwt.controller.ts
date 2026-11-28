@@ -4,6 +4,7 @@ import { Request, Response } from 'express';
 
 import { LoggingInterceptor } from '../../client/interceptors/logging.interceptor';
 import { AuthService } from '../../service/auth.service';
+import { JwtTokenResponseDto } from '../../service/dto/public-user-summary.dto';
 import { UserLoginDTO } from '../../service/dto/user-login.dto';
 
 @Controller('api')
@@ -20,6 +21,7 @@ export class UserJWTController {
   @ApiResponse({
     status: 200,
     description: 'Authorized',
+    type: JwtTokenResponseDto,
   })
   async authorize(@Req() req: Request, @Body() user: UserLoginDTO, @Res() res: Response): Promise<any> {
     const jwt = await this.authService.login(user);

@@ -1,12 +1,14 @@
-import { ClassSerializerInterceptor, Controller, Get, Logger, Req, UseInterceptors } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ClassSerializerInterceptor, Controller, Get, Logger, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { HeaderUtil } from '../../client/header-util';
 import { LoggingInterceptor } from '../../client/interceptors/logging.interceptor';
 import { Request } from '../../client/request';
+import { ErrorResponseDto } from '../../common/dto/error-response.dto';
 import { Page, PageRequest } from '../../domain/base/pagination.entity';
+import { AuthGuard } from '../../security';
 import { AuthService } from '../../service/auth.service';
-import { UserDTO } from '../../service/dto/user.dto';
+import { PublicUserSummaryDto } from '../../service/dto/public-user-summary.dto';
 
 @Controller('api')
 @UseInterceptors(LoggingInterceptor, ClassSerializerInterceptor)
@@ -17,13 +19,20 @@ export class PublicUserController {
   constructor(private readonly authService: AuthService) {}
 
   @Get('/users')
-  @ApiOperation({ summary: 'Get the list of users' })
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard)
+  @ApiOperation({ summary: 'Get the list of user summaries (authenticated)' })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 0 })
+  @ApiQuery({ name: 'size', required: false, type: Number, example: 20 })
+  @ApiQuery({ name: 'sort', required: false, type: String, example: 'id,ASC' })
   @ApiResponse({
     status: 200,
-    description: 'List all users records',
-    type: UserDTO,
+    description: 'List restricted user summary records',
+    type: PublicUserSummaryDto,
+    isArray: true,
   })
-  async getAllPublicUsers(@Req() req: Request): Promise<UserDTO[]> {
+  @ApiResponse({ status: 401, description: 'Unauthorized', type: ErrorResponseDto })
+  async getAllPublicUsers(@Req() req: Request): Promise<PublicUserSummaryDto[]> {
     const pageRequest: PageRequest = new PageRequest(req.query.page, req.query.size, req.query.sort ?? 'id,ASC');
     const [results, count] = await this.authService.getAllUsers({
       skip: +pageRequest.page * pageRequest.size,
@@ -31,7 +40,10 @@ export class PublicUserController {
       order: pageRequest.sort.asOrder(),
     });
     HeaderUtil.addPaginationHeaders(req.res, new Page(results, count, pageRequest));
-    return results;
+    return results.map(user => ({
+      id: user.id!,
+      login: user.login,
+    }));
   }
 
   @Get('/authorities')

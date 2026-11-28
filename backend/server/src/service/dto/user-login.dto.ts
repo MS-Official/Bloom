@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
 /**
  * A DTO representing a login user.
@@ -10,6 +10,8 @@ export class UserLoginDTO {
   readonly password: string;
 
   @ApiProperty({ description: 'User remember login', required: false })
+  @IsOptional()
+  @IsBoolean()
   readonly rememberMe?: boolean;
 
   @ApiProperty({ description: 'User login name' })
