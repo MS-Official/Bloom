@@ -1,0 +1,313 @@
+// Bloom — full monolithic application and domain definition.
+// Standard JHipster application syntax; Nhipster 4.2.0 compatibility must be tested.
+// For the existing NestJS backend, import entities only in an isolated workspace.
+// Do not regenerate the existing authentication core or production frontend.
+application {
+  config {
+    baseName bloomApp
+    applicationType monolith
+    authenticationType jwt
+    databaseType sql
+    devDatabaseType postgresql
+    prodDatabaseType postgresql
+    serverPort 8080
+    serviceDiscoveryType no
+    skipClient true
+  }
+  entities *
+}
+
+// Bloom master domain model v1.0 — MVP and Release 2
+// Existing User and Authority are preserved. Numeric generated IDs.
+// Shared audit/version/soft-delete columns are implemented in backend base classes.
+// Defaults, composite constraints and ownership checks require migrations/services.
+
+enum WeekStartDay { MONDAY, SUNDAY }
+enum ThemePreference { SYSTEM, LIGHT, DARK }
+enum EventType { PERSONAL, WORK, HEALTH, SOCIAL, FOCUS, OTHER }
+enum FlexibilityLevel { FIXED, FLEXIBLE, OPTIONAL }
+enum EnergyLevel { LOW, MEDIUM, HIGH }
+enum TaskStatus { TODO, IN_PROGRESS, DONE, DEFERRED, ARCHIVED }
+enum TaskPriority { LOW, MEDIUM, HIGH }
+enum EffortLevel { QUICK, MODERATE, DEEP }
+enum GoalStatus { ACTIVE, PAUSED, COMPLETED, ARCHIVED }
+enum MilestoneStatus { PENDING, COMPLETED }
+enum HabitFrequencyType { DAILY, WEEKLY, FLEXIBLE }
+enum TimeOfDay { MORNING, AFTERNOON, EVENING, ANYTIME }
+enum HabitLogStatus { COMPLETED, PARTIAL, SKIPPED_GENTLY }
+enum RoutineType { MORNING, EVENING, WIND_DOWN, CUSTOM }
+enum JournalEntryType { FREEFORM, GRATITUDE, REFLECTION, PROMPTED }
+enum HealthMetricType { SLEEP_HOURS, WATER_ML, STEPS, WEIGHT_KG, HEART_RATE_BPM, MINDFUL_MINUTES }
+enum ActivityType { WALK, RUN, YOGA, STRENGTH, CYCLING, SWIM, STRETCH, OTHER }
+enum ActivityIntensity { GENTLE, MODERATE, VIGOROUS }
+enum FinanceCategoryType { INCOME, EXPENSE, SAVINGS }
+enum TransactionType { INCOME, EXPENSE, TRANSFER }
+enum SavingsGoalStatus { ACTIVE, PAUSED, COMPLETED }
+enum LearningItemType { COURSE, BOOK, CERTIFICATION, SKILL, PROJECT }
+enum LearningStatus { PLANNED, IN_PROGRESS, PAUSED, COMPLETED }
+enum CareerMilestoneCategory { ROLE, ACHIEVEMENT, FEEDBACK, PORTFOLIO, NETWORKING }
+enum ReminderChannel { IN_APP, PUSH, EMAIL }
+enum ReminderStatus { SCHEDULED, SENT, DISMISSED, SNOOZED, CANCELLED }
+enum ReminderEntityType { TASK, CALENDAR_EVENT, HABIT, CUSTOM }
+enum ExportStatus { PENDING, PROCESSING, COMPLETED, FAILED, EXPIRED }
+enum ExportFormat { JSON, CSV }
+enum DeletionScope { SOFT_DELETED_PURGE, FULL_ACCOUNT }
+enum DeletionStatus { PENDING, SCHEDULED, COMPLETED, CANCELLED }
+enum DevicePlatform { IOS, ANDROID, WEB }
+
+// MVP
+entity UserProfile (user_profiles) {
+ displayName String maxlength(120)
+ bio String maxlength(500)
+ timezone String required maxlength(64)
+ locale String required maxlength(16)
+ weekStartsOn WeekStartDay required
+ themePreference ThemePreference required
+ gentleModeEnabled Boolean required
+ notificationsEnabled Boolean required
+ quietHoursStart String maxlength(5)
+ quietHoursEnd String maxlength(5)
+}
+entity LifeArea (life_areas) {
+ name String required maxlength(80)
+ description String maxlength(500)
+ colorHex String maxlength(7)
+ icon String maxlength(50)
+ sortOrder Integer required
+ isArchived Boolean required
+}
+entity CalendarEvent (calendar_events) {
+ title String required maxlength(160)
+ description TextBlob
+ eventType EventType required
+ startAt Instant required
+ endAt Instant required
+ isAllDay Boolean required
+ timezone String required maxlength(64)
+ location String maxlength(200)
+ flexibilityLevel FlexibilityLevel required
+ recurrenceRule String maxlength(255)
+}
+entity DailyPlan (daily_plans) {
+ planDate LocalDate required
+ topFocusNote String maxlength(500)
+ energyExpectation EnergyLevel
+ reflectionNote TextBlob
+}
+entity Task (tasks) {
+ title String required maxlength(200)
+ description TextBlob
+ status TaskStatus required
+ priority TaskPriority required
+ effortLevel EffortLevel required
+ dueDate LocalDate
+ scheduledDate LocalDate
+ completedAt Instant
+}
+entity Goal (goals) {
+ title String required maxlength(160)
+ description TextBlob
+ motivationWhy TextBlob
+ status GoalStatus required
+ targetDate LocalDate
+ progressPercent Integer required min(0) max(100)
+}
+entity Milestone (milestones) {
+ title String required maxlength(160)
+ description TextBlob
+ targetDate LocalDate
+ status MilestoneStatus required
+ sortOrder Integer required
+ completedAt Instant
+}
+entity Habit (habits) {
+ title String required maxlength(160)
+ description TextBlob
+ frequencyType HabitFrequencyType required
+ targetDaysPerWeek Integer required min(1) max(7)
+ preferredTimeOfDay TimeOfDay required
+ cueNote String maxlength(240)
+ isPaused Boolean required
+}
+entity HabitLog (habit_logs) {
+ logDate LocalDate required
+ status HabitLogStatus required
+ note String maxlength(500)
+}
+entity JournalEntry (journal_entries) {
+ entryDate LocalDate required
+ title String maxlength(200)
+ content TextBlob required
+ entryType JournalEntryType required
+ promptText String maxlength(500)
+ // JSON array: adapt generated TextBlob to JSONB in TypeORM.
+ tags TextBlob
+ isPinned Boolean required
+}
+entity MoodCheckIn (mood_check_ins) {
+ checkedInAt Instant required
+ moodLevel Integer required min(1) max(5)
+ energyLevel Integer min(1) max(5)
+ stressLevel Integer min(1) max(5)
+ emotionTags TextBlob
+ triggerNote String maxlength(500)
+ copingNote String maxlength(500)
+}
+entity Reminder (reminders) {
+ title String required maxlength(160)
+ message String maxlength(500)
+ remindAt Instant required
+ repeatRule String maxlength(255)
+ channel ReminderChannel required
+ status ReminderStatus required
+ snoozedUntil Instant
+ entityType ReminderEntityType required
+ entityId Long
+ isOptional Boolean required
+}
+entity DataExportRequest (data_export_requests) {
+ status ExportStatus required
+ format ExportFormat required
+ requestedAt Instant required
+ completedAt Instant
+ expiresAt Instant
+ storageKey String maxlength(255)
+}
+entity DataDeletionRequest (data_deletion_requests) {
+ scope DeletionScope required
+ status DeletionStatus required
+ requestedAt Instant required
+ scheduledPurgeAt Instant
+ completedAt Instant
+ reason String maxlength(500)
+}
+
+// Release 2
+entity Routine (routines) {
+ title String required maxlength(120)
+ routineType RoutineType required
+ description TextBlob
+ preferredStartTime String maxlength(5)
+ isActive Boolean required
+}
+entity RoutineStep (routine_steps) {
+ title String required maxlength(160)
+ estimatedMinutes Integer min(1)
+ sortOrder Integer required
+}
+entity HealthMetricLog (health_metric_logs) {
+ metricType HealthMetricType required
+ valueNumeric BigDecimal required min(0)
+ unit String required maxlength(24)
+ recordedAt Instant required
+ note String maxlength(500)
+}
+entity ActivitySession (activity_sessions) {
+ activityType ActivityType required
+ title String maxlength(160)
+ durationMinutes Integer required min(1)
+ intensity ActivityIntensity required
+ startedAt Instant required
+ note String maxlength(500)
+}
+entity FinanceCategory (finance_categories) {
+ name String required maxlength(80)
+ categoryType FinanceCategoryType required
+ colorHex String maxlength(7)
+ icon String maxlength(50)
+ monthlyBudgetLimit BigDecimal min(0)
+ isArchived Boolean required
+}
+entity FinancialTransaction (financial_transactions) {
+ transactionType TransactionType required
+ amountDecimal BigDecimal required min(0.01)
+ currencyCode String required minlength(3) maxlength(3)
+ transactionDate LocalDate required
+ description String maxlength(240)
+ merchant String maxlength(120)
+ isRecurring Boolean required
+}
+entity SavingsGoal (savings_goals) {
+ title String required maxlength(160)
+ targetAmount BigDecimal required min(0.01)
+ currentAmount BigDecimal required min(0)
+ currencyCode String required minlength(3) maxlength(3)
+ targetDate LocalDate
+ status SavingsGoalStatus required
+}
+entity LearningItem (learning_items) {
+ title String required maxlength(180)
+ itemType LearningItemType required
+ providerOrSource String maxlength(160)
+ status LearningStatus required
+ progressPercent Integer required min(0) max(100)
+ targetDate LocalDate
+ notes TextBlob
+}
+entity CareerMilestone (career_milestones) {
+ title String required maxlength(180)
+ category CareerMilestoneCategory required
+ occurredOn LocalDate required
+ description TextBlob
+ externalUrl String maxlength(500)
+}
+entity SyncCheckpoint (sync_checkpoints) {
+ deviceId String required maxlength(128)
+ deviceName String maxlength(120)
+ platform DevicePlatform required
+ lastSyncedAt Instant required
+ lastSyncCursor String maxlength(128)
+}
+
+relationship OneToOne {
+ UserProfile{owner(login) required} to User with builtInEntity
+}
+relationship ManyToOne {
+ UserProfile{defaultLifeArea(name)} to LifeArea,
+ CalendarEvent{lifeArea(name)} to LifeArea,
+ Task{parentTask(title)} to Task,
+ Task{lifeArea(name)} to LifeArea,
+ Task{goal(title)} to Goal,
+ Goal{lifeArea(name)} to LifeArea,
+ Milestone{goal(title) required} to Goal,
+ Habit{lifeArea(name)} to LifeArea,
+ HabitLog{habit(title) required} to Habit,
+ JournalEntry{lifeArea(name)} to LifeArea,
+ MoodCheckIn{journalEntry(title)} to JournalEntry,
+ RoutineStep{routine(title) required} to Routine,
+ RoutineStep{habit(title)} to Habit,
+ FinancialTransaction{category(name)} to FinanceCategory,
+ SavingsGoal{lifeArea(name)} to LifeArea,
+ LearningItem{goal(title)} to Goal
+}
+
+relationship ManyToOne {
+ LifeArea{owner(login) required} to User with builtInEntity,
+ CalendarEvent{owner(login) required} to User with builtInEntity,
+ DailyPlan{owner(login) required} to User with builtInEntity,
+ Task{owner(login) required} to User with builtInEntity,
+ Goal{owner(login) required} to User with builtInEntity,
+ Milestone{owner(login) required} to User with builtInEntity,
+ Habit{owner(login) required} to User with builtInEntity,
+ HabitLog{owner(login) required} to User with builtInEntity,
+ JournalEntry{owner(login) required} to User with builtInEntity,
+ MoodCheckIn{owner(login) required} to User with builtInEntity,
+ Reminder{owner(login) required} to User with builtInEntity,
+ DataExportRequest{owner(login) required} to User with builtInEntity,
+ DataDeletionRequest{owner(login) required} to User with builtInEntity,
+ Routine{owner(login) required} to User with builtInEntity,
+ RoutineStep{owner(login) required} to User with builtInEntity,
+ HealthMetricLog{owner(login) required} to User with builtInEntity,
+ ActivitySession{owner(login) required} to User with builtInEntity,
+ FinanceCategory{owner(login) required} to User with builtInEntity,
+ FinancialTransaction{owner(login) required} to User with builtInEntity,
+ SavingsGoal{owner(login) required} to User with builtInEntity,
+ LearningItem{owner(login) required} to User with builtInEntity,
+ CareerMilestone{owner(login) required} to User with builtInEntity,
+ SyncCheckpoint{owner(login) required} to User with builtInEntity
+}
+
+// Verified against Nhipster 4.2.0 (generator-jhipster 9.4.0); use `pagination` (replaces deprecated `paginate`).
+dto * with mapstruct
+service * with serviceClass
+pagination * with pagination

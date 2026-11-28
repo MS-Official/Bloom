@@ -53,13 +53,14 @@ GET /api/<resources>?page=0&size=20&sort=createdDate,DESC&search=bloom&status=AC
 - `sort`: `<allowedField>,<ASC|DESC>`, default `createdDate,DESC` (or `id,ASC`). Invalid fields return `400 Bad Request`.
 - Resource-specific filters: Explicit typed query fields (e.g., `status`, `ownerId` for admins, `createdFrom`, `createdTo`, `search`).
 
-### 3.2 Recommended Paginated Response Envelope *(pending PO + CRUDForge verification — AD-2 / VQ-1)*
+### 3.2 Approved Paginated Response Envelope (ADR-002)
 ```json
 {
   "data": [
     {
-      "id": "550e8400-e29b-41d4-a716-446655440000",
-      "name": "Example",
+      "id": 1,
+      "name": "Health & Rest",
+      "version": 1,
       "createdDate": "2026-11-28T07:45:00.000Z"
     }
   ],
@@ -71,7 +72,7 @@ GET /api/<resources>?page=0&size=20&sort=createdDate,DESC&search=bloom&status=AC
   }
 }
 ```
-> **Compatibility note:** Existing JHipster endpoints (`/api/users`, `/api/admin/users`) return a raw array + `X-Total-Count` / `Link` headers and will retain that format for backward compatibility. If CRUDForge requires header-based pagination for all resources, `data` can be returned directly with corrected `X-Total-Count` and `Link` headers (and CORS `exposedHeaders`).
+> **Compatibility note:** Existing JHipster IAM endpoints (`/api/users`, `/api/admin/users`) keep their raw array + corrected `X-Total-Count` / `Link` headers (with CORS `exposedHeaders`). For CRUDForge `1.0.3` generated services, an Angular `HttpInterceptor` adapter unwraps `{ data, meta.total }` into `HttpResponse` body + `X-Total-Count` header.
 
 ---
 

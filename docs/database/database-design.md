@@ -11,14 +11,14 @@
 
 1. **Preserve Existing IAM Tables:** `jhi_user` (`id: SERIAL`), `jhi_authority` (`name: varchar`), and `jhi_user_authorities_jhi_authority` remain untouched to preserve existing authentication, migrations, and data.
 2. **Unified User-Owned Base (`AuditableOwnedEntity`):** Every new user-owned business table includes:
-   - `id`: `uuid` PK (`gen_random_uuid()`) *(AD-1 — subject to CRUDForge PK verification; see [crudforge-verification-plan.md](../architecture/crudforge-verification-plan.md))*
+   - `id`: `integer` (`SERIAL` / auto-increment PK — **Approved ADR-001** for zero-friction `@team-codeme/crud-forge@1.0.3` compatibility)
    - `owner_id`: `integer NOT NULL REFERENCES jhi_user(id) ON DELETE CASCADE`
    - `version`: `integer NOT NULL DEFAULT 1` (optimistic locking for offline/cross-device sync)
    - `created_by`: `varchar(100) NULL`
    - `created_date`: `timestamptz NOT NULL DEFAULT now()`
    - `last_modified_by`: `varchar(100) NULL`
    - `last_modified_date`: `timestamptz NOT NULL DEFAULT now()`
-   - `deleted_at`: `timestamptz NULL` (soft-delete tombstone per AD-4)
+   - `deleted_at`: `timestamptz NULL` (soft-delete tombstone per ADR-004)
 3. **Date vs. Timestamp Discipline:**
    - Calendar dates (`plan_date`, `log_date`, `entry_date`, `due_date`, `scheduled_date`, `target_date`, `transaction_date`, `occurred_on`) use PostgreSQL `date` (`YYYY-MM-DD`) so travel/DST never shifts a user's day.
    - Moments in time (`start_at`, `end_at`, `checked_in_at`, `recorded_at`, `remind_at`, `completed_at`, audit columns) use PostgreSQL `timestamptz` (UTC).

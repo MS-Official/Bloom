@@ -1,49 +1,27 @@
 # Bloom — Agent Handover Document
 
 - **Repository:** `MS-Official/Bloom`
-- **Integration Branch (`development`):** `309c01e` (after PR #10, PR #11, and PR #12 merged cleanly)
+- **Active Branch (Stage 1 PoC):** `feature/jdl-domain-foundation` (branched from `development` @ `8696b81`)
+- **Integration Branch (`development`):** `8696b81` (PRs #10, #11, #12, #13 all merged)
 - **Production Branch (`main`):** `06c70a4` (protected; untouched)
 - **Handover Date:** 28 November 2026
 
 ---
 
-## 1. Completed Milestones & Pull Requests
+## 1. Stage 1 PoC Completed Work (`feature/jdl-domain-foundation`)
 
-| PR | Branch | Base | Status | Summary |
-| :---: | --- | --- | :---: | --- |
-| [#10](https://github.com/MS-Official/Bloom/pull/10) | `fix/1-backend-security` | `development` | **Merged (`0c3b885`)** | Issue #1 security remediation (`0` prod CVEs), TypeORM `TransactionNotStartedError` fix, Docker Postgres hardening, Phase 3 & 4 docs, CI workflow, seed credential hardening, JHipster devDep removal |
-| [#11](https://github.com/MS-Official/Bloom/pull/11) | `feature/1-stage0-errors-validation-auth` | `development` | **Merged (`782b1f1`)** | Stage 0A: shared `configureApp()`, `ErrorResponseDto`, `HttpExceptionFilter`, strict `ValidationPipe`, `/api/register` DTO metadata fix, ADR-005 `GET /api/users` protection, CORS `exposedHeaders`, `@ApiExcludeEndpoint()` on HTTP 500 account stubs, unmocked `AuthGuard`/`RolesGuard` E2E tests |
-| [#12](https://github.com/MS-Official/Bloom/pull/12) | `feature/3-stage0-contracts-ownership-ci` | `development` | **Merged (`309c01e`)** | Stage 0B: `HeaderUtil` total-pages fix, ADR-002 `PaginatedResponseDto` & `parseSortParam()`, ADR-001 numeric `AuditableOwnedEntity`, `ownership.util.ts`, `openapi:export` → `docs/api/openapi.json`, real PostgreSQL 18.6 migration CI job |
-
-- **Closed Issues:** [#1](https://github.com/MS-Official/Bloom/issues/1) (closed upon completion of PR #10, PR #11, and PR #12).
-- **Active Open Issues:** `#2` (Journal privacy), `#3` (CRUDForge contract — `In progress`), `#4` (Offline sync), `#5` (Planning), `#6` (Ionic/Capacitor client), `#7` (Testing & CI — `In progress`), `#8` (Observability/backups).
-
----
-
-## 2. Approved Architectural Decisions (Recorded)
-
-- **ADR-001:** Numeric (`SERIAL` / `increment`) primary keys for new business entities (`AuditableOwnedEntity`).
-- **ADR-002:** JSON envelope pagination (`{ data, meta: { page, size, total, totalPages } }`) + custom Angular `HttpInterceptor` adapter for CRUDForge `1.0.3`.
-- **ADR-003:** Structured field-level `ErrorResponseDto` + `HttpExceptionFilter` + strict `ValidationPipe`.
-- **ADR-005:** `GET /api/users` authenticated with restricted `PublicUserSummaryDto` (`id`, `login`).
-- **ADR-006:** Unsupported HTTP 500 account stubs hidden from Swagger via `@ApiExcludeEndpoint()` until Release 2.
+- Tracked single-source-of-truth master JDL at `backend/jdl/Bloom.jdl` (24 business entities, 32 enums; updated deprecated `paginate` → `pagination`).
+- Executed isolated `LifeArea` generation with **NHipster `4.2.0`** (`/tmp/bloom-nhipster-poc`) and **CRUDForge `1.0.3`** (`/tmp/bloom-crudforge-poc`); documented all compatibility findings and required adaptations in `docs/architecture/jdl-compatibility-report.md` and `docs/architecture/crudforge-compatibility.md`.
+- Implemented production-ready `LifeAreasModule` (`backend/server/src/modules/life-areas/`) adhering to all approved Stage 0 standards:
+  - Numeric PK (`AuditableOwnedEntity`), server-derived `ownerId` (cross-user access returns `404`), optimistic locking (`version` → `409`), soft deletion (`deletedAt`), ADR-002 JSON envelope pagination + allow-listed sort/filter/search, CRUDForge-compatible `PUT /:id` + `PATCH /:id` + `POST /:id/archive`, complete Swagger/OpenAPI 3.0 annotations (`docs/api/openapi.json`).
+- Added explicit reversible migration `1796000000000-CreateLifeAreasTable.ts` + `typeorm:migration:revert` script; verified `up`, `revert`, and re-apply on PostgreSQL 18.6.
+- Added unmocked E2E suite `backend/server/e2e/life-area.e2e-spec.ts` (30/30 E2E tests, 19/19 unit tests, 0 prod vulnerabilities).
+- Reconciled outdated UUID references in `docs/database/database-design.md` and `docs/api/api-design-standards.md` to numeric PKs (ADR-001).
 
 ---
 
-## 3. Current Validation Baseline (`development` @ `309c01e`)
+## 2. Pull Request & Review Gate
 
-- `npm run build:app`: **Passed**
-- `npm test -w server -- --runInBand`: **Passed** (0 lint errors; 7/7 unit suites, 19/19 tests)
-- `npm run test:e2e -w server -- --runInBand`: **Passed** (4/4 E2E suites, 25/25 tests)
-- `npm run openapi:export -w server`: **Passed** (`docs/api/openapi.json`)
-- `npm audit --omit=dev --audit-level=high`: **`0 vulnerabilities`**
-- Full `npm audit`: **19 moderate** dev-only (`jest@30.5.2`, `nodemon@3.1.14`; 0 critical, 0 high)
-- **GitHub Actions (PR #12 Run `46131771644`):** `Backend validation` (**success**), `PostgreSQL migration validation` (**success**), `Production dependency audit` (**success**).
-
----
-
-## 4. Recommended Next Action (Stage 1 Gate)
-
-1. Confirm Product Owner sign-off on the **MVP business schema** (`docs/database/database-design.md`, `data-dictionary.md`) and **retention windows** (`docs/database/data-retention-policy.md`: 30d soft-delete, 72h export, 14d account erasure).
-2. Begin **Stage 1 (`LifeArea` reference vertical slice & disposable CRUDForge `1.0.3` spike)** on a new branch from `development` (`feature/3-life-area-spike`), validating numeric PKs, JSON envelope + Angular `HttpInterceptor` adapter, `PUT /:id`, validation errors, and JWT auth end-to-end before scaling to remaining MVP modules.
-3. Do **not** merge to `main` or begin frontend development without explicit Product Owner approval.
+- **Stage 1 PoC PR** targets `development` (linked to `#3` and `#7`) and is intentionally kept **OPEN** pending Product Owner review of the NHipster/CRUDForge compatibility findings and `LifeArea` reference implementation.
+- **Do NOT generate the remaining 23 entities** until the Stage 1 PoC PR is reviewed and merged into `development`.
+- **Never merge to `main`** without explicit Product Owner approval.
