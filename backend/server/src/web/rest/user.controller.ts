@@ -13,7 +13,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { HeaderUtil } from '../../client/header-util';
 import { LoggingInterceptor } from '../../client/interceptors/logging.interceptor';
@@ -36,10 +36,14 @@ export class UserController {
   @Get('/')
   @Roles(RoleType.ADMIN)
   @ApiOperation({ summary: 'Get the list of users' })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 0 })
+  @ApiQuery({ name: 'size', required: false, type: Number, example: 20 })
+  @ApiQuery({ name: 'sort', required: false, type: String, example: 'id,ASC' })
   @ApiResponse({
     status: 200,
     description: 'List all users',
     type: UserDTO,
+    isArray: true,
   })
   async getAllUsers(@Req() req: Request): Promise<UserDTO[]> {
     const pageRequest: PageRequest = new PageRequest(req.query.page, req.query.size, req.query.sort ?? 'id,ASC');

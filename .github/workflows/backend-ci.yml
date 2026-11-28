@@ -35,6 +35,50 @@ jobs:
       - run: npm run build:app
       - run: npm test -w server -- --runInBand
       - run: npm run test:e2e -w server -- --runInBand
+      - run: npm run openapi:export -w server
+  postgres-migrations:
+    name: PostgreSQL migration validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.6
+        env:
+          POSTGRES_DB: bloomApp
+          POSTGRES_USER: bloomApp
+          POSTGRES_PASSWORD: ci_migration_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U bloomApp -d bloomApp"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CI: 'true'
+      HUSKY: '0'
+      BACKEND_ENV: dev
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_NAME: bloomApp
+      DB_USERNAME: bloomApp
+      DB_PASSWORD: ci_migration_password
+      JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET: Y2ktbWlncmF0aW9uLWp3dC1zZWNyZXQtZm9yLWJsb29tLXRlc3Rpbmctb25seS0yNTZiaXQ=
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit
+      - run: npm run typeorm:migration:run -w server
+      - run: npm run typeorm:migration:run -w server
   audit:
     name: Production dependency audit
     runs-on: ubuntu-latest
