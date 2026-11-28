@@ -1,3 +1,5 @@
+import * as path from 'path';
+
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 
 import { Authority } from './domain/authority.entity';
@@ -7,49 +9,51 @@ import { SeedUsersRoles1570200490072 } from './migrations/1570200490072-SeedUser
 // jhipster-needle-add-entity-to-ormconfig-imports - JHipster will add code here, do not remove
 
 function ormConfig(): TypeOrmModuleOptions {
+  const env = process.env.BACKEND_ENV || 'dev';
   let ormconfig: TypeOrmModuleOptions;
 
-  if (process.env.BACKEND_ENV === 'prod') {
+  if (env === 'prod') {
     ormconfig = {
       type: 'postgres',
       driver: require('pg'),
-      database: 'bloomApp',
-      host: 'postgresql',
-      port: 5432,
-      username: 'bloomApp',
-      password: '',
+      database: process.env.DB_NAME || 'bloomApp',
+      host: process.env.DB_HOST || 'postgresql',
+      port: Number(process.env.DB_PORT) || 5432,
+      username: process.env.DB_USERNAME || 'bloomApp',
+      password: process.env.DB_PASSWORD ?? '',
       logging: false,
     };
-  } else if (process.env.BACKEND_ENV === 'test') {
+  } else if (env === 'test') {
     ormconfig = {
       type: 'better-sqlite3',
       driver: require('better-sqlite3'),
       database: ':memory:',
       logging: true,
     };
-  } else if (process.env.BACKEND_ENV === 'dev') {
+  } else if (env === 'dev') {
     ormconfig = {
       type: 'postgres',
       driver: require('pg'),
-      database: 'bloomApp',
-      host: '127.0.0.1',
-      port: 5432,
-      username: 'bloomApp',
-      password: '',
+      database: process.env.DB_NAME || 'bloomApp',
+      host: process.env.DB_HOST || '127.0.0.1',
+      port: Number(process.env.DB_PORT) || 5432,
+      username: process.env.DB_USERNAME || 'bloomApp',
+      password: process.env.DB_PASSWORD ?? '',
       logging: false,
     };
   } else {
     ormconfig = {
       type: 'better-sqlite3',
       driver: require('better-sqlite3'),
-      database: `${__dirname}../../target/db/sqlite-dev-db.sql`,
+      database: path.join(__dirname, '..', '..', 'target', 'db', 'sqlite-dev-db.sql'),
       logging: true,
     };
   }
 
   return {
-    synchronize: process.env.BACKEND_ENV === 'test',
+    synchronize: env === 'test',
     migrationsRun: true,
+    migrationsTransactionMode: 'each',
     entities: [
       User,
       Authority,

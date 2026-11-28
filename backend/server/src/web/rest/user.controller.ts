@@ -62,8 +62,8 @@ export class UserController {
   })
   @ApiResponse({ status: 403, description: 'Forbidden.' })
   async createUser(@Req() req: Request, @Body() userDTO: UserDTO): Promise<UserDTO> {
-    userDTO.password = userDTO.login;
-    const created = await this.userService.save(userDTO, req.user?.login);
+    userDTO.password = userDTO.password || userDTO.login;
+    const created = await this.userService.save(userDTO, req.user?.login, true);
     HeaderUtil.addEntityCreatedHeaders(req.res, 'User', created.id);
     return created;
   }
@@ -85,7 +85,7 @@ export class UserController {
     } else {
       userDTO.password = userDTO.login;
     }
-    const createdOrUpdated = await this.userService.update(userDTO, req.user?.login);
+    const createdOrUpdated = await this.userService.save(userDTO, req.user?.login, !updated);
     if (updated) {
       HeaderUtil.addEntityUpdatedHeaders(req.res, 'User', createdOrUpdated.id);
     } else {

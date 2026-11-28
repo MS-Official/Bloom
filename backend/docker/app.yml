@@ -4,6 +4,14 @@ services:
     build: ..
     environment:
       - BACKEND_ENV=prod
+      - DB_HOST=postgresql
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME:-bloomApp}
+      - DB_USERNAME=${DB_USERNAME:-bloomApp}
+      - DB_PASSWORD=${DB_PASSWORD:-bloom_dev_password}
+      - JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET=${JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET:?Set JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     ports:
       - 8080:8080
     healthcheck:
@@ -23,3 +31,6 @@ services:
     extends:
       file: ./postgresql.yml
       service: postgresql
+
+volumes:
+  bloom_postgres_data:

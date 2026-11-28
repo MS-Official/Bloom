@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 import { Authority } from '../domain/authority.entity';
@@ -5,13 +6,15 @@ import { User } from '../domain/user.entity';
 import { transformPassword } from '../security';
 
 export class SeedUsersRoles1570200490072 implements MigrationInterface {
+  private readonly logger = new Logger('SeedUsersRoles');
+
   role1: Authority = { name: 'ROLE_ADMIN' };
 
   role2: Authority = { name: 'ROLE_USER' };
 
   user1: User = {
     login: 'system',
-    password: 'system',
+    password: process.env.SEED_SYSTEM_PASSWORD || 'system',
     firstName: 'System',
     lastName: 'System',
     email: 'system@localhost.it',
@@ -24,7 +27,7 @@ export class SeedUsersRoles1570200490072 implements MigrationInterface {
 
   user2: User = {
     login: 'anonymoususer',
-    password: 'anonymoususer',
+    password: process.env.SEED_ANONYMOUS_PASSWORD || 'anonymoususer',
     firstName: 'Anonymous',
     lastName: 'User',
     email: 'anonymoususer@localhost.it',
@@ -37,7 +40,7 @@ export class SeedUsersRoles1570200490072 implements MigrationInterface {
 
   user3: User = {
     login: 'admin',
-    password: 'admin',
+    password: process.env.SEED_ADMIN_PASSWORD || 'admin',
     firstName: 'Administrator',
     lastName: 'Administrator',
     email: 'admin@localhost.it',
@@ -50,7 +53,7 @@ export class SeedUsersRoles1570200490072 implements MigrationInterface {
 
   user4: User = {
     login: 'user',
-    password: 'user',
+    password: process.env.SEED_USER_PASSWORD || 'user',
     firstName: 'User',
     lastName: 'User',
     email: 'user@localhost.it',
@@ -61,12 +64,19 @@ export class SeedUsersRoles1570200490072 implements MigrationInterface {
     lastModifiedBy: 'system',
   };
 
-  // eslint-disable-next-line
   public async up(queryRunner: QueryRunner): Promise<any> {
     const authorityRepository = queryRunner.manager.getRepository('jhi_authority');
 
     const adminRole = await authorityRepository.save(this.role1);
     const userRole = await authorityRepository.save(this.role2);
+
+    const isProd = process.env.BACKEND_ENV === 'prod';
+    if (isProd && !process.env.SEED_ADMIN_PASSWORD && process.env.ALLOW_DEFAULT_SEED_IN_PROD !== 'true') {
+      this.logger.warn(
+        'Skipping default user seeding in prod because SEED_ADMIN_PASSWORD is not set. Authorities (ROLE_ADMIN, ROLE_USER) were seeded.',
+      );
+      return;
+    }
 
     const userRepository = queryRunner.manager.getRepository('jhi_user');
 

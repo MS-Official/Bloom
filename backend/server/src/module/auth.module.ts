@@ -3,7 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { config } from '../config';
+import { config, getJwtSecret } from '../config';
 import { Authority } from '../domain/authority.entity';
 import { UserModule } from '../module/user.module';
 import { JwtStrategy } from '../security/passport.jwt.strategy';
@@ -18,7 +18,7 @@ import { UserJWTController } from '../web/rest/user.jwt.controller';
     UserModule,
     PassportModule,
     JwtModule.register({
-      secret: config['jhipster.security.authentication.jwt.base64-secret'],
+      secret: getJwtSecret(),
       signOptions: { expiresIn: Number(config['jhipster.security.authentication.jwt.token-validity-in-seconds']) },
     }),
   ],

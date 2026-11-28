@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy, VerifiedCallback } from 'passport-jwt';
 
-import { config } from '../config';
+import { getJwtSecret } from '../config';
 import { AuthService } from '../service/auth.service';
 
 import { Payload } from './payload.interface';
@@ -13,7 +13,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: config['jhipster.security.authentication.jwt.base64-secret'],
+      secretOrKey: getJwtSecret(),
     });
   }
 
