@@ -39,15 +39,17 @@ export class HeaderUtil {
     const { url } = res.req;
     res.set('X-Total-Count', page.total.toString());
     const pageNumber = page.pageable.page;
-    const pageSize = page.pageable.size;
+    const pageSize = Math.max(1, page.pageable.size);
+    const totalPages = Math.max(1, Math.ceil(page.total / pageSize));
+    const lastPage = totalPages - 1;
     const links: string[] = [];
-    if (pageNumber < page.total - 1) {
+    if (pageNumber < lastPage) {
       links.push(this.prepareLink(url, pageNumber + 1, pageSize, 'next'));
     }
     if (pageNumber > 0) {
-      links.push(this.prepareLink(url, pageNumber - 1, pageSize, 'prev'));
+      links.push(this.prepareLink(url, Math.min(pageNumber - 1, lastPage), pageSize, 'prev'));
     }
-    links.push(this.prepareLink(url, page.total - 1, pageSize, 'last'));
+    links.push(this.prepareLink(url, lastPage, pageSize, 'last'));
     links.push(this.prepareLink(url, 0, pageSize, 'first'));
     res.set('Link', links.join(','));
   }

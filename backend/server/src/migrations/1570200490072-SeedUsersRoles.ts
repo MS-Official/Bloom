@@ -72,7 +72,12 @@ export class SeedUsersRoles1570200490072 implements MigrationInterface {
 
     const seedUsers = [this.user1, this.user2, this.user3, this.user4];
     const usersToCreate =
-      process.env.BACKEND_ENV === 'prod' ? seedUsers.filter(user => user.password && user.password !== user.login) : seedUsers;
+      process.env.BACKEND_ENV === 'prod'
+        ? seedUsers.filter(user => {
+            const trimmed = user.password?.trim();
+            return !!trimmed && trimmed !== user.login;
+          })
+        : seedUsers;
     if (usersToCreate.length === 0) {
       this.logger.warn('No production seed passwords were configured. Only authorities were seeded.');
       return;

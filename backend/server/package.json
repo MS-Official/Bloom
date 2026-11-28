@@ -9,6 +9,7 @@
     "build": "npm run clean && tsc -p tsconfig.build.json && npm run copy-resources",
     "clean": "rimraf dist ../target/db/",
     "copy-resources": "ts-node scripts/copy-resources.ts",
+    "openapi:export": "ts-node -P ./tsconfig.json -r tsconfig-paths/register scripts/export-openapi.ts",
     "format": "prettier --write \"src/**/*.ts\"",
     "jest": "node --experimental-vm-modules ../node_modules/jest/bin/jest.js",
     "lint": "eslint .",

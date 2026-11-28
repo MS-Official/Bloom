@@ -1,0 +1,757 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/authenticate": {
+      "post": {
+        "operationId": "UserJWTController_authorize",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserLoginDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JwtTokenResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Authorization api retrieving token",
+        "tags": [
+          "user-jwt-controller"
+        ]
+      },
+      "get": {
+        "operationId": "AccountController_isAuthenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "login authenticated"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check if the user is authenticated",
+        "tags": [
+          "account-resource"
+        ]
+      }
+    },
+    "/api/users": {
+      "get": {
+        "operationId": "PublicUserController_getAllPublicUsers",
+        "parameters": [
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "id,ASC",
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List restricted user summary records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicUserSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the list of user summaries (authenticated)",
+        "tags": [
+          "public-user-controller"
+        ]
+      }
+    },
+    "/api/authorities": {
+      "get": {
+        "operationId": "PublicUserController_getAuthorities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "List all user roles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get the list of user roles",
+        "tags": [
+          "public-user-controller"
+        ]
+      }
+    },
+    "/api/register": {
+      "post": {
+        "operationId": "AccountController_registerAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Register user",
+        "tags": [
+          "account-resource"
+        ]
+      }
+    },
+    "/api/account": {
+      "get": {
+        "operationId": "AccountController_getAccount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "user retrieved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the current user.",
+        "tags": [
+          "account-resource"
+        ]
+      },
+      "post": {
+        "operationId": "AccountController_saveAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "user info updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update the current user information",
+        "tags": [
+          "account-resource"
+        ]
+      }
+    },
+    "/api/account/change-password": {
+      "post": {
+        "operationId": "AccountController_changePassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "user password changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordChangeDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change current password",
+        "tags": [
+          "account-resource"
+        ]
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "operationId": "UserController_getAllUsers",
+        "parameters": [
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "id,ASC",
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List all users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserDTO"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the list of users",
+        "tags": [
+          "user-resource"
+        ]
+      },
+      "post": {
+        "operationId": "UserController_createUser",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The record has been successfully created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create user",
+        "tags": [
+          "user-resource"
+        ]
+      },
+      "put": {
+        "operationId": "UserController_updateUser[0]",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The record has been successfully updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update user",
+        "tags": [
+          "user-resource"
+        ]
+      }
+    },
+    "/api/admin/users/{login}": {
+      "put": {
+        "operationId": "UserController_updateUser[1]",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The record has been successfully updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update user",
+        "tags": [
+          "user-resource"
+        ]
+      },
+      "get": {
+        "operationId": "UserController_getUser",
+        "parameters": [
+          {
+            "name": "login",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The found record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get user",
+        "tags": [
+          "user-resource"
+        ]
+      },
+      "delete": {
+        "operationId": "UserController_deleteUser",
+        "parameters": [
+          {
+            "name": "login",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The record has been successfully deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete user",
+        "tags": [
+          "user-resource"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "bloomApp API",
+    "description": "bloomApp API documentation",
+    "version": "0.0.1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "UserLoginDTO": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "User password"
+          },
+          "rememberMe": {
+            "type": "boolean",
+            "description": "User remember login"
+          },
+          "username": {
+            "type": "string",
+            "description": "User login name"
+          }
+        },
+        "required": [
+          "password",
+          "username"
+        ]
+      },
+      "JwtTokenResponseDto": {
+        "type": "object",
+        "properties": {
+          "id_token": {
+            "type": "string",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+            "description": "Signed JWT bearer token"
+          }
+        },
+        "required": [
+          "id_token"
+        ]
+      },
+      "PublicUserSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1,
+            "description": "User identifier"
+          },
+          "login": {
+            "type": "string",
+            "example": "admin",
+            "description": "User login name"
+          }
+        },
+        "required": [
+          "id",
+          "login"
+        ]
+      },
+      "ValidationErrorDetailDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "example": "email",
+            "description": "Field path that failed validation"
+          },
+          "constraints": {
+            "example": [
+              "email must be an email"
+            ],
+            "description": "Validation failure messages for this field",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "constraints"
+        ]
+      },
+      "ErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400,
+            "description": "HTTP status code"
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request",
+            "description": "HTTP error name"
+          },
+          "message": {
+            "type": "string",
+            "example": "Validation failed",
+            "description": "Human-readable summary message"
+          },
+          "details": {
+            "description": "Field-level validation errors when statusCode is 400",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationErrorDetailDto"
+            }
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/register",
+            "description": "Request path"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-11-28T09:00:00.000Z",
+            "description": "UTC ISO-8601 timestamp"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "path",
+          "timestamp"
+        ]
+      },
+      "UserDTO": {
+        "type": "object",
+        "properties": {
+          "createdBy": {
+            "type": "string",
+            "description": "Creator login"
+          },
+          "createdDate": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Creation timestamp"
+          },
+          "lastModifiedBy": {
+            "type": "string",
+            "description": "Last modifier login"
+          },
+          "lastModifiedDate": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Last modification timestamp"
+          },
+          "id": {
+            "type": "number",
+            "example": 1,
+            "description": "User identifier"
+          },
+          "login": {
+            "type": "string",
+            "uniqueItems": true,
+            "example": "myuser",
+            "description": "User login"
+          },
+          "firstName": {
+            "type": "string",
+            "example": "MyUser",
+            "description": "User first name"
+          },
+          "lastName": {
+            "type": "string",
+            "example": "MyUser",
+            "description": "User last name"
+          },
+          "email": {
+            "type": "string",
+            "example": "myuser@localhost.it",
+            "description": "User email"
+          },
+          "activated": {
+            "type": "boolean",
+            "example": "true",
+            "description": "User activation"
+          },
+          "langKey": {
+            "type": "string",
+            "example": "en",
+            "description": "User language"
+          },
+          "authorities": {
+            "type": "array",
+            "description": "Array of permissions",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ROLE_USER",
+                "ROLE_ADMIN",
+                "ROLE_ANONYMOUS"
+              ]
+            }
+          },
+          "password": {
+            "type": "string",
+            "example": "myuser",
+            "description": "User password"
+          },
+          "imageUrl": {
+            "type": "string",
+            "example": "http://my-image-url",
+            "description": "Image url"
+          }
+        },
+        "required": [
+          "login",
+          "email"
+        ]
+      },
+      "PasswordChangeDTO": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "description": "Current password"
+          },
+          "newPassword": {
+            "type": "string",
+            "description": "New password"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
+      }
+    }
+  }
+}
