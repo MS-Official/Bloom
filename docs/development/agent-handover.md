@@ -82,3 +82,15 @@ Resolved the remaining blocking version-boundary finding from Codex's review (`#
 4. **PostgreSQL 18.6 boundary & overflow E2E coverage (`life-area.postgres.e2e-spec.ts`):** Expanded suite to `8/8` passing tests covering all invalid/out-of-range/unsafe versions (`missing`, `null`, `0`, `-1`, `1.5`, `2147483648`, `9007199254740992`, non-numeric and overflow strings) across `PUT`, `PATCH`, `archive`, and `DELETE`, plus explicit stored-version `2147483647` overflow protection.
 
 - **Status:** PR #14 remains **OPEN** on `feature/jdl-domain-foundation` and Issue #3 remains **In progress** awaiting independent Codex re-review. Wave 2 remains paused.
+
+## 9. Wave 1 Post-Merge Completion & Wave 2 (`UserProfile`) Preparation
+
+- **Wave 1 Integration:** Codex independently verified `97606052cacd3d4dd9da8870ebebd119b7db17be`, resolved review conversations, and merged **PR #14** into `development` (`cf9a7059393b7f7363933ecf0af93177597a9727`) on 29 November 2026.
+- **Post-Merge CI:** `Backend CI` run [#46235281915](https://github.com/MS-Official/Bloom/actions/runs/46235281915) on `development` (`cf9a705`) **PASSED** all 3 checks (`Backend validation`, `PostgreSQL migration validation`, `Production dependency audit`).
+- **GitHub Project 6 Reconciliation:**
+  - PR #14: **Merged** & **Done** on Project 6.
+  - Issue #3: **Closed** & **Done**.
+  - Issue #7: Remains **Open** & **In progress** (broader privacy, sync, and client-build checks remain).
+  - Issue [#16](https://github.com/MS-Official/Bloom/issues/16) (`Wave 2: Implement UserProfile singleton module`): Created, labeled `enhancement`, added to Project 6 as **Ready** (`P1`, `M`).
+- **Consolidated Reference Standards:** `docs/architecture/backend-development-standards.md` and `docs/development/entity-generation-guide.md` now codify the validated Wave 1 `LifeArea` standard (`AuditableOwnedEntity`, `version.util.ts` `[1..2147483647]`, `UPDATE ... RETURNING`, `version < 2147483647` overflow guard, relationship ownership checks, reversible migrations, OpenAPI zero-drift, NHipster 4.2.0 / CRUDForge 1.0.3 verification).
+- **Wave 2 Plan (`UserProfile`):** Documented in `docs/development/wave-2-user-profile-plan.md` (proposed branch `feature/user-profile`). Implementation is **paused** pending Product Owner confirmation of decisions D-1 through D-4.
