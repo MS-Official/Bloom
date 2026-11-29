@@ -1081,6 +1081,193 @@
           "life-areas"
         ]
       }
+    },
+    "/api/profile": {
+      "get": {
+        "operationId": "profile_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authenticated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the authenticated user profile (lazily provisions defaults on first access)",
+        "tags": [
+          "profile"
+        ]
+      },
+      "put": {
+        "operationId": "profile_replace",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceUserProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error or invalid defaultLifeAreaId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile not yet initialized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict or version exhaustion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace writable settings on the authenticated user profile (requires expected version)",
+        "tags": [
+          "profile"
+        ]
+      },
+      "patch": {
+        "operationId": "profile_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error or invalid defaultLifeAreaId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile not yet initialized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict or version exhaustion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Partially update the authenticated user profile (requires expected version)",
+        "tags": [
+          "profile"
+        ]
+      }
     }
   },
   "info": {
@@ -1601,6 +1788,295 @@
       "ArchiveLifeAreaDto": {
         "type": "object",
         "properties": {
+          "version": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Required expected entity version (1..2147483647) for atomic optimistic concurrency control"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "UserProfileResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "displayName": {
+            "type": "object",
+            "example": "Maya",
+            "nullable": true
+          },
+          "bio": {
+            "type": "object",
+            "example": "Building calm daily rhythms",
+            "nullable": true
+          },
+          "timezone": {
+            "type": "string",
+            "example": "UTC"
+          },
+          "locale": {
+            "type": "string",
+            "example": "en"
+          },
+          "weekStartsOn": {
+            "type": "string",
+            "enum": [
+              "MONDAY",
+              "SUNDAY"
+            ],
+            "example": "MONDAY"
+          },
+          "themePreference": {
+            "type": "string",
+            "enum": [
+              "SYSTEM",
+              "LIGHT",
+              "DARK"
+            ],
+            "example": "SYSTEM"
+          },
+          "gentleModeEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "notificationsEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "quietHoursStart": {
+            "type": "object",
+            "example": "22:00",
+            "nullable": true
+          },
+          "quietHoursEnd": {
+            "type": "object",
+            "example": "07:00",
+            "nullable": true
+          },
+          "defaultLifeAreaId": {
+            "type": "object",
+            "example": null,
+            "nullable": true
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "createdBy": {
+            "type": "object",
+            "example": "user",
+            "nullable": true
+          },
+          "createdDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastModifiedBy": {
+            "type": "object",
+            "example": "user",
+            "nullable": true
+          },
+          "lastModifiedDate": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "timezone",
+          "locale",
+          "weekStartsOn",
+          "themePreference",
+          "gentleModeEnabled",
+          "notificationsEnabled",
+          "version",
+          "createdDate",
+          "lastModifiedDate"
+        ]
+      },
+      "ReplaceUserProfileDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "object",
+            "example": "Maya",
+            "maxLength": 120,
+            "nullable": true,
+            "description": "Omitted resets to null on PUT"
+          },
+          "bio": {
+            "type": "object",
+            "example": "Building calm daily rhythms",
+            "maxLength": 500,
+            "nullable": true,
+            "description": "Omitted resets to null on PUT"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "UTC",
+            "maxLength": 64,
+            "description": "Valid IANA time-zone identifier"
+          },
+          "locale": {
+            "type": "string",
+            "example": "en",
+            "maxLength": 16,
+            "description": "Valid BCP-47 locale tag"
+          },
+          "weekStartsOn": {
+            "type": "string",
+            "enum": [
+              "MONDAY",
+              "SUNDAY"
+            ],
+            "example": "MONDAY"
+          },
+          "themePreference": {
+            "type": "string",
+            "enum": [
+              "SYSTEM",
+              "LIGHT",
+              "DARK"
+            ],
+            "example": "SYSTEM"
+          },
+          "gentleModeEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "notificationsEnabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "quietHoursStart": {
+            "type": "object",
+            "example": "22:00",
+            "maxLength": 5,
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "24-hour HH:mm quiet-hours start (must be paired with quietHoursEnd, or both null)"
+          },
+          "quietHoursEnd": {
+            "type": "object",
+            "example": "07:00",
+            "maxLength": 5,
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "24-hour HH:mm quiet-hours end (must be paired with quietHoursStart, or both null; cannot equal quietHoursStart)"
+          },
+          "defaultLifeAreaId": {
+            "type": "object",
+            "example": 1,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "nullable": true,
+            "description": "Optional ID of an owned, active (non-archived, non-deleted) LifeArea; null clears the preference"
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Required expected entity version (1..2147483647) for atomic optimistic concurrency control"
+          }
+        },
+        "required": [
+          "timezone",
+          "locale",
+          "weekStartsOn",
+          "themePreference",
+          "gentleModeEnabled",
+          "notificationsEnabled",
+          "version"
+        ]
+      },
+      "UpdateUserProfileDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "object",
+            "example": "Maya",
+            "maxLength": 120,
+            "nullable": true
+          },
+          "bio": {
+            "type": "object",
+            "example": "Building calm daily rhythms",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "timezone": {
+            "type": "string",
+            "example": "America/New_York",
+            "maxLength": 64,
+            "description": "Non-null valid IANA time-zone identifier when provided"
+          },
+          "locale": {
+            "type": "string",
+            "example": "en-US",
+            "maxLength": 16,
+            "description": "Non-null valid BCP-47 locale tag when provided"
+          },
+          "weekStartsOn": {
+            "type": "string",
+            "enum": [
+              "MONDAY",
+              "SUNDAY"
+            ],
+            "example": "SUNDAY",
+            "description": "Non-null enum when provided"
+          },
+          "themePreference": {
+            "type": "string",
+            "enum": [
+              "SYSTEM",
+              "LIGHT",
+              "DARK"
+            ],
+            "example": "DARK",
+            "description": "Non-null enum when provided"
+          },
+          "gentleModeEnabled": {
+            "type": "boolean",
+            "example": true,
+            "description": "Non-null boolean when provided"
+          },
+          "notificationsEnabled": {
+            "type": "boolean",
+            "example": true,
+            "description": "Non-null boolean when provided"
+          },
+          "quietHoursStart": {
+            "type": "object",
+            "example": "22:00",
+            "maxLength": 5,
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "quietHoursEnd": {
+            "type": "object",
+            "example": "07:00",
+            "maxLength": 5,
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "defaultLifeAreaId": {
+            "type": "object",
+            "example": 1,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "nullable": true,
+            "description": "Optional ID of an owned, active LifeArea; null clears the preference"
+          },
           "version": {
             "type": "number",
             "example": 1,

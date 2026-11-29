@@ -66,9 +66,9 @@
 | `theme_preference` | `varchar(16)` | No | `'SYSTEM'` | `ThemePreference` |
 | `gentle_mode_enabled` | `boolean` | No | `true` | Emphasizes calm copy & flexible pacing |
 | `notifications_enabled` | `boolean` | No | `true` | Global reminder opt-in |
-| `quiet_hours_start` | `varchar(5)` | Yes | `'22:00'` | `HH:mm` format |
-| `quiet_hours_end` | `varchar(5)` | Yes | `'07:00'` | `HH:mm` format |
-| `default_life_area_id` | `uuid` | Yes | `NULL` | FK → `life_areas(id)` `ON DELETE SET NULL` |
+| `quiet_hours_start` | `varchar(5)` | Yes | `'22:00'` | Strict 24h `HH:mm`; `CHECK` paired with `quiet_hours_end` and `start <> end` |
+| `quiet_hours_end` | `varchar(5)` | Yes | `'07:00'` | Strict 24h `HH:mm`; `CHECK` paired with `quiet_hours_start` and `start <> end` |
+| `default_life_area_id` | `integer` | Yes | `NULL` | Indexed FK → `life_areas(id)` `ON DELETE SET NULL` (cleared transactionally on soft-delete) |
 
 ### Domain 3: `life_areas` `[MVP — Spike]`
 | Column | Type | Nullable | Default | Constraints / Notes |

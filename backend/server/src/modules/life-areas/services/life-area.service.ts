@@ -6,6 +6,7 @@ import { Repository } from 'typeorm';
 import { PaginatedResponseDto, parseSortParam } from '../../../common/dto/pagination.dto';
 import { AuthenticatedActor, assertOwnedOrNotFound, requireAuthenticatedUserId } from '../../../common/security/ownership.util';
 import { assertValidEntityVersion, MAX_ENTITY_VERSION } from '../../../common/validation/version.util';
+import { UserProfile } from '../../user-profiles/entities/user-profile.entity';
 import { CreateLifeAreaDto } from '../dto/create-life-area.dto';
 import { LifeAreaQueryDto } from '../dto/life-area-query.dto';
 import { LifeAreaResponseDto } from '../dto/life-area-response.dto';
@@ -162,26 +163,72 @@ export class LifeAreaService {
     assertValidEntityVersion(expectedVersion);
     const ownerId = requireAuthenticatedUserId(actor);
     const now = new Date();
+    const isPostgres = this.lifeAreaRepository.manager.connection.options.type === 'postgres';
 
-    const result = await this.lifeAreaRepository
-      .createQueryBuilder()
-      .update(LifeArea)
-      .set({
-        deletedAt: now,
-        lastModifiedBy: actor?.login ?? null,
-        lastModifiedDate: now,
-        version: () => '"version" + 1',
-      })
-      .where('id = :id', { id })
-      .andWhere('owner_id = :ownerId', { ownerId })
-      .andWhere('deleted_at IS NULL')
-      .andWhere('version = :expectedVersion', { expectedVersion })
-      .andWhere('version < :maxVersion', { maxVersion: MAX_ENTITY_VERSION })
-      .execute();
+    await this.lifeAreaRepository.manager.transaction(async manager => {
+      // Canonical lock order: lock & soft-delete life_areas BEFORE locking user_profiles
+      const result = await manager
+        .createQueryBuilder()
+        .update(LifeArea)
+        .set({
+          deletedAt: now,
+          lastModifiedBy: actor?.login ?? null,
+          lastModifiedDate: now,
+          version: () => '"version" + 1',
+        })
+        .where('id = :id', { id })
+        .andWhere('owner_id = :ownerId', { ownerId })
+        .andWhere('deleted_at IS NULL')
+        .andWhere('version = :expectedVersion', { expectedVersion })
+        .andWhere('version < :maxVersion', { maxVersion: MAX_ENTITY_VERSION })
+        .execute();
 
-    if (!result.affected || result.affected === 0) {
-      await this.throwNotFoundOrVersionConflict(id, ownerId, expectedVersion);
-    }
+      if (!result.affected || result.affected === 0) {
+        await this.throwNotFoundOrVersionConflict(id, ownerId, expectedVersion, manager);
+      }
+
+      // D-2: Clear UserProfile.defaultLifeAreaId transactionally, incrementing profile version once
+      const profileQb = manager
+        .createQueryBuilder(UserProfile, 'profile')
+        .select(['profile.id', 'profile.version'])
+        .where('profile.owner_id = :ownerId', { ownerId })
+        .andWhere('profile.default_life_area_id = :id', { id })
+        .andWhere('profile.deleted_at IS NULL');
+
+      if (isPostgres) {
+        profileQb.setLock('pessimistic_write');
+      }
+
+      const referencingProfile = await profileQb.getOne();
+      if (referencingProfile) {
+        if (referencingProfile.version >= MAX_ENTITY_VERSION) {
+          throw new ConflictException(
+            `Version exhausted: referenced UserProfile has reached maximum version ${MAX_ENTITY_VERSION} and cannot be incremented further`,
+          );
+        }
+
+        const profileUpdate = await manager
+          .createQueryBuilder()
+          .update(UserProfile)
+          .set({
+            defaultLifeAreaId: null,
+            lastModifiedBy: actor?.login ?? null,
+            lastModifiedDate: now,
+            version: () => '"version" + 1',
+          })
+          .where('id = :profileId', { profileId: referencingProfile.id })
+          .andWhere('owner_id = :ownerId', { ownerId })
+          .andWhere('default_life_area_id = :id', { id })
+          .andWhere('deleted_at IS NULL')
+          .andWhere('version = :profileVersion', { profileVersion: referencingProfile.version })
+          .andWhere('version < :maxVersion', { maxVersion: MAX_ENTITY_VERSION })
+          .execute();
+
+        if (!profileUpdate.affected || profileUpdate.affected === 0) {
+          throw new ConflictException('Conflict while clearing defaultLifeAreaId on UserProfile');
+        }
+      }
+    });
   }
 
   /**
@@ -268,9 +315,14 @@ export class LifeAreaService {
    * Distinguishes between missing/foreign/deleted records (404), maximum-version exhaustion (409),
    * and stale version conflicts (409) without ever exposing foreign-owner records.
    */
-  private async throwNotFoundOrVersionConflict(id: number, ownerId: number, expectedVersion: number): Promise<never> {
-    const liveOwned = await this.lifeAreaRepository
-      .createQueryBuilder('lifeArea')
+  private async throwNotFoundOrVersionConflict(
+    id: number,
+    ownerId: number,
+    expectedVersion: number,
+    manager = this.lifeAreaRepository.manager,
+  ): Promise<never> {
+    const liveOwned = await manager
+      .createQueryBuilder(LifeArea, 'lifeArea')
       .select(['lifeArea.id', 'lifeArea.version'])
       .where('lifeArea.id = :id', { id })
       .andWhere('lifeArea.owner_id = :ownerId', { ownerId })
