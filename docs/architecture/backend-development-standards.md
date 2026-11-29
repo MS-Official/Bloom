@@ -27,9 +27,7 @@
 ## 2. Primary Keys
 
 - **Existing Core (`User`, `Authority`):** Retain `User.id` (`SERIAL` integer) and `Authority.name` (`varchar`) without modification.
-- **New Business Entities *(pending PO approval — see AD-1)*:**
-  - **Recommended:** `@PrimaryGeneratedColumn('uuid') id: string;` (`uuid` column in PostgreSQL).
-  - **Alternative (if CRUDForge requires integer IDs):** `@PrimaryGeneratedColumn('increment') id: number;`.
+- **New Business Entities (Approved ADR-001):** Use numeric auto-increment primary keys (`@PrimaryGeneratedColumn('increment') id: number;` — PostgreSQL `SERIAL`) inherited from `AuditableOwnedEntity` (`backend/server/src/common/entities/auditable-owned.entity.ts`) for 100% native CRUDForge `1.0.3` compatibility.
 - Never expose composite keys as REST path identifiers; use a single surrogate PK (`id`) with a `UNIQUE` constraint on natural composite keys.
 
 ---
@@ -45,40 +43,32 @@
 
 ---
 
-## 4. Audit Fields & Base Entity
+## 4. Audit Fields, Soft Deletion & Base Entity
 
-All new business entities MUST extend a shared `AuditableEntity` (in `src/common/entities/auditable.entity.ts`) with consistent column names and timestamps:
+All new user-owned business entities MUST extend `AuditableOwnedEntity` (`backend/server/src/common/entities/auditable-owned.entity.ts`), which provides:
+- `id: number` (`SERIAL` PK — ADR-001)
+- `ownerId: number` (indexed `integer`, FK → `jhi_user(id)`)
+- `version: number` (`@VersionColumn({ default: 1 })`, PostgreSQL signed 32-bit `integer`)
+- `createdBy`, `createdDate`, `lastModifiedBy`, `lastModifiedDate`
+- `deletedAt?: Date | null` (`@DeleteDateColumn`, ADR-004 soft deletion where applicable)
 
-```ts
-export abstract class AuditableEntity {
-  @Column({ name: 'created_by', type: 'varchar', length: 100, nullable: true })
-  createdBy?: string;
-
-  @CreateDateColumn({ name: 'created_date', type: 'timestamptz' })
-  createdDate: Date;
-
-  @Column({ name: 'last_modified_by', type: 'varchar', length: 100, nullable: true })
-  lastModifiedBy?: string;
-
-  @UpdateDateColumn({ name: 'last_modified_date', type: 'timestamptz' })
-  lastModifiedDate: Date;
-}
-```
-
-- Always use `timestamptz` (UTC-aware timestamps) in PostgreSQL for new tables.
 - Populate `createdBy` and `lastModifiedBy` automatically in the service layer from `currentUser.login` (never trust client-supplied audit fields).
-- If soft deletes are approved (AD-4), add `@DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true }) deletedAt?: Date | null;`.
 
 ---
 
-## 5. User-Level Data Ownership & Authorization
+## 5. User-Level Data Ownership, Cross-User Relations & Concurrency
 
-To prevent Broken Object Level Authorization (BOLA / IDOR):
-- **Ownership Column:** Every user-owned entity includes `ownerId: number` referencing `jhi_user(id)` (`@ManyToOne(() => User, { onDelete: 'RESTRICT' }) @JoinColumn({ name: 'owner_id' })`).
-- **Enforcement in Service Layer (Mandatory):**
-  - On `create`: Always set `entity.ownerId = currentUser.id` server-side; ignore any `ownerId` sent in the request body.
-  - On `findAll`: Non-admin users MUST be scoped with `where: { ownerId: currentUser.id }`.
-  - On `findOne` / `update` / `delete`: Verify `entity.ownerId === currentUser.id || isAdmin(currentUser)`. If the record does not belong to the user, throw `NotFoundException` (preferred to avoid record-existence enumeration) or `ForbiddenException` consistently.
+To prevent Broken Object Level Authorization (BOLA / IDOR) and lost updates:
+- **Server-Derived Ownership:** Always derive `ownerId` from `@AuthUser()` (`requireAuthenticatedUserId(actor)` in `src/common/security/ownership.util.ts`); reject client-supplied `ownerId` with `400 Bad Request` (`forbidNonWhitelisted: true`).
+- **Cross-User Resource Isolation:** Scope every query and mutation by `owner_id = :ownerId` and `deleted_at IS NULL`. Missing, foreign-owned, or soft-deleted records MUST return `404 Not Found` (never `403` or `409`) to prevent record-existence enumeration.
+- **Relationship Ownership Validation:** Whenever an entity references another user-owned entity (e.g. `UserProfile.defaultLifeAreaId`, `Task.goalId`, `Milestone.goalId`), verify that the referenced record exists, belongs to `ownerId`, and is not soft-deleted before persisting.
+- **Shared Bounded Optimistic Concurrency (`src/common/validation/version.util.ts`):**
+  - Bounds: `MIN_ENTITY_VERSION = 1`, `MAX_ENTITY_VERSION = 2147483647` (PostgreSQL `int4`).
+  - Every existing-record mutation (`PUT`, `PATCH`, domain actions like `POST /:id/archive`, and `DELETE ?version=N`) MUST require a valid `version` within `[1, 2147483647]` in both DTOs (`@IsDefined()`, `@IsInt()`, `@Min(MIN_ENTITY_VERSION)`, `@Max(MAX_ENTITY_VERSION)`) and services (`assertValidEntityVersion`). Invalid/missing/unsafe versions return structured `400 Bad Request`.
+- **Atomic Conditional Writes & Response Isolation:**
+  - Execute a single atomic `UPDATE ... WHERE id = :id AND owner_id = :ownerId AND deleted_at IS NULL AND version = :expectedVersion AND version < 2147483647` incrementing `version = "version" + 1`.
+  - On PostgreSQL, use `UPDATE ... RETURNING <allow-listed columns>` with zero post-update `SELECT` so concurrent later writes or deletes can never leak into an earlier response. On SQLite tests, wrap `UPDATE` + read inside a single write transaction.
+  - On `affected === 0`: inspect the live owned row — throw `404 NotFoundException` if missing/foreign/deleted, `409 ConflictException` (`Version exhausted...`) if `liveOwned.version >= 2147483647 && expectedVersion === liveOwned.version`, or `409 ConflictException` (`Version conflict...`) if stale.
 - **Controller Guards:** Apply `@UseGuards(AuthGuard, RolesGuard)` and `@ApiBearerAuth()` at the controller class level by default.
 
 ---
