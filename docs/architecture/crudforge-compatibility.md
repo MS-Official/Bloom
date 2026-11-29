@@ -44,3 +44,11 @@ An automated E2E contract test (`backend/server/e2e/crudforge-client.e2e-spec.ts
 | Generated service has no `PATCH`, `archive`, or versioned `DELETE` (`delete(id)` omits `?version=`) | Extend generated service with `partialUpdate(id, dto)`, `archive(id, version)`, and `deleteWithVersion(id, version)` | Yes |
 | CRUDForge 1.0.3 parser rejects `required` inside JDL relationship declarations | `extract-jdl.mjs --target crudforge` emits an explicit `warning` diagnostic when omitting `required`; enforce required relation validation on the backend and in Angular form merge zones | Yes |
 | Error responses must preserve structured `400`/`401`/`404`/`409` payloads | Interceptor passes `ErrorResponseDto` through unchanged for field-level `400` and optimistic-lock `409` handling | Yes |
+
+---
+
+## 4. Wave 2 `UserProfile` Singleton Client Verification (`crudforge-profile-client.e2e-spec.ts`)
+
+- Verified actual `@team-codeme/crud-forge@1.0.3` generation of `UserProfile` (`IUserProfile`, `WeekStartDay`, `ThemePreference`, `UserProfileService`).
+- **Generated vs Adapter Boundary:** CRUDForge generates plural collection methods (`create`, `query`, `find(id)`, `update(payload)`, `delete(id)`) targeting `/services/user-profile/api/user-profiles`. For Bloom's singleton `/api/profile` contract (D-3), the future Ionic Angular frontend reuses the generated `IUserProfile` model (adding `version?: number` and `defaultLifeAreaId?: number | null` in `cforge-custom-code-start:model-additions`) and date/response converters, wrapped by a thin `ProfileService` singleton adapter exposing only `getProfile()`, `replaceProfile(dto)`, and `updateProfile(dto)` against `/api/profile` (zero plural `/api/user-profiles` calls).
+- **Onboarding Time-Zone Detection (D-5):** Backend defaults new profiles to `'UTC'`. During future Ionic Angular onboarding, the client may detect `Intl.DateTimeFormat().resolvedOptions().timeZone` and submit it via `PATCH /api/profile` with the current `version`.

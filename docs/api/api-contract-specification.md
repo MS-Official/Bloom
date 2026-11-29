@@ -110,6 +110,13 @@ Accept: application/json
 }
 ```
 
+### 2.2 Singleton Resource Contract: `UserProfile` (Wave 2)
+- **Routes:** `GET /api/profile`, `PUT /api/profile`, `PATCH /api/profile` (strictly singleton; no collection, arbitrary ID lookup, public create, or public delete routes; `Cache-Control: no-store, no-cache, must-revalidate, private`).
+- **Lazy Provisioning (D-1):** First `GET /api/profile` atomically provisions defaults (`timezone: "UTC"`, `locale: "en"`, `weekStartsOn: "MONDAY"`, `themePreference: "SYSTEM"`, `gentleModeEnabled: true`, `notificationsEnabled: true`, `quietHoursStart: "22:00"`, `quietHoursEnd: "07:00"`, `displayName: null`, `bio: null`, `defaultLifeAreaId: null`, `version: 1`) via `UNIQUE (owner_id)` + `ON CONFLICT DO NOTHING`. `PUT`/`PATCH` before initialization return `404`.
+- **Quiet Hours (D-4):** Strict 24-hour `HH:mm` values; both set (non-identical, overnight ranges allowed) or both `null`; validated on the complete merged state during `PATCH`.
+- **`defaultLifeAreaId` Lifecycle (D-2):** Must reference an owned, active (non-archived, non-deleted) `LifeArea` when selected (otherwise uniform `400`). Subsequent `LifeArea` archival preserves the preference (consumers check active `LifeArea` status); subsequent soft deletion clears `defaultLifeAreaId` to `null` transactionally and increments `UserProfile.version` once (rolling back with `409` if profile is at `2147483647`).
+- **Empty `PATCH` (`{ "version": N }`):** Validates the current merged state and atomically increments `version` by 1.
+
 ---
 
 ## 3. Contract Governance Rules

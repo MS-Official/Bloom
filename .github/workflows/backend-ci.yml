@@ -95,7 +95,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-audit
-      - name: Apply migrations and assert LifeArea schema, FK, and indexes
+      - name: Apply migrations and assert LifeArea & UserProfile schemas, FKs, constraints, and indexes
         run: |
           npm run typeorm:migration:run -w server
           psql -h 127.0.0.1 -U bloomApp -d bloomApp -v ON_ERROR_STOP=1 -c "
@@ -116,10 +116,43 @@ jobs:
               IF to_regclass('public.idx_life_areas_sync') IS NULL THEN
                 RAISE EXCEPTION 'idx_life_areas_sync index missing';
               END IF;
+              IF to_regclass('public.user_profiles') IS NULL THEN
+                RAISE EXCEPTION 'user_profiles table missing after migration:run';
+              END IF;
+              IF (SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.user_profiles'::regclass AND contype = 'f') < 2 THEN
+                RAISE EXCEPTION 'user_profiles expected at least 2 foreign key constraints (owner + default_life_area)';
+              END IF;
+              IF to_regclass('public.uq_user_profiles_owner_id') IS NULL THEN
+                RAISE EXCEPTION 'uq_user_profiles_owner_id unique index missing';
+              END IF;
+              IF to_regclass('public.idx_user_profiles_default_life_area_id') IS NULL THEN
+                RAISE EXCEPTION 'idx_user_profiles_default_life_area_id index missing';
+              END IF;
+              IF to_regclass('public.idx_user_profiles_sync') IS NULL THEN
+                RAISE EXCEPTION 'idx_user_profiles_sync index missing';
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_profiles_quiet_hours_pair') THEN
+                RAISE EXCEPTION 'chk_user_profiles_quiet_hours_pair check constraint missing';
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_profiles_version_positive') THEN
+                RAISE EXCEPTION 'chk_user_profiles_version_positive check constraint missing';
+              END IF;
             END \$\$;
           "
-      - name: Revert LifeArea migration and assert clean removal
+      - name: Revert UserProfile & LifeArea migrations and assert clean rollback
         run: |
+          npm run typeorm:migration:revert -w server
+          psql -h 127.0.0.1 -U bloomApp -d bloomApp -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            BEGIN
+              IF to_regclass('public.user_profiles') IS NOT NULL THEN
+                RAISE EXCEPTION 'user_profiles table still exists after migration:revert';
+              END IF;
+              IF to_regclass('public.life_areas') IS NULL THEN
+                RAISE EXCEPTION 'life_areas table was unexpectedly affected by UserProfile revert';
+              END IF;
+            END \$\$;
+          "
           npm run typeorm:migration:revert -w server
           psql -h 127.0.0.1 -U bloomApp -d bloomApp -v ON_ERROR_STOP=1 -c "
             DO \$\$
@@ -132,7 +165,7 @@ jobs:
               END IF;
             END \$\$;
           "
-      - name: Reapply migrations and assert schema restored
+      - name: Reapply migrations and assert schemas restored
         run: |
           npm run typeorm:migration:run -w server
           psql -h 127.0.0.1 -U bloomApp -d bloomApp -v ON_ERROR_STOP=1 -c "
@@ -143,6 +176,12 @@ jobs:
               END IF;
               IF to_regclass('public.uq_life_areas_owner_name_active') IS NULL THEN
                 RAISE EXCEPTION 'uq_life_areas_owner_name_active index missing after reapply';
+              END IF;
+              IF to_regclass('public.user_profiles') IS NULL THEN
+                RAISE EXCEPTION 'user_profiles table missing after reapply';
+              END IF;
+              IF to_regclass('public.uq_user_profiles_owner_id') IS NULL THEN
+                RAISE EXCEPTION 'uq_user_profiles_owner_id unique index missing after reapply';
               END IF;
             END \$\$;
           "
