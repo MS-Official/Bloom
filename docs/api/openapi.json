@@ -510,6 +510,577 @@
           "user-resource"
         ]
       }
+    },
+    "/api/life-areas": {
+      "get": {
+        "operationId": "lifeAreas_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Zero-based page index",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "example": 0,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "size",
+            "required": false,
+            "in": "query",
+            "description": "Items per page (max 100)",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "example": 20,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Sort specification in field,ASC|DESC format",
+            "schema": {
+              "example": "id,ASC",
+              "type": "string"
+            }
+          },
+          {
+            "name": "isArchived",
+            "required": false,
+            "in": "query",
+            "description": "Filter by archive state",
+            "schema": {
+              "example": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive substring search on name or description",
+            "schema": {
+              "maxLength": 80,
+              "example": "health",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated life areas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedLifeAreaResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or sort parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authenticated user life areas (paginated JSON envelope)",
+        "tags": [
+          "life-areas"
+        ]
+      },
+      "post": {
+        "operationId": "lifeAreas_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLifeAreaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Life area created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifeAreaResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate active life area name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new life area owned by the authenticated user",
+        "tags": [
+          "life-areas"
+        ]
+      }
+    },
+    "/api/life-areas/{id}": {
+      "get": {
+        "operationId": "lifeAreas_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Life area found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifeAreaResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Life area not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a single owned life area by numeric ID",
+        "tags": [
+          "life-areas"
+        ]
+      },
+      "put": {
+        "operationId": "lifeAreas_replace",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceLifeAreaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Life area replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifeAreaResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Life area not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate name or version conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace an owned life area (CRUDForge PUT compatible)",
+        "tags": [
+          "life-areas"
+        ]
+      },
+      "patch": {
+        "operationId": "lifeAreas_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLifeAreaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Life area updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifeAreaResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Life area not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate name or version conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Partially update an owned life area",
+        "tags": [
+          "life-areas"
+        ]
+      },
+      "delete": {
+        "operationId": "lifeAreas_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "query",
+            "description": "Required expected entity version (1..2147483647) for atomic soft-delete concurrency control",
+            "schema": {
+              "minimum": 1,
+              "maximum": 2147483647,
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Life area soft-deleted"
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Life area not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Soft-delete an owned life area (requires expected version)",
+        "tags": [
+          "life-areas"
+        ]
+      }
+    },
+    "/api/life-areas/{id}/archive": {
+      "post": {
+        "operationId": "lifeAreas_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveLifeAreaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Life area archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifeAreaResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Life area not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive an owned life area without deleting linked records",
+        "tags": [
+          "life-areas"
+        ]
+      }
     }
   },
   "info": {
@@ -750,6 +1321,296 @@
         "required": [
           "currentPassword",
           "newPassword"
+        ]
+      },
+      "Object": {
+        "type": "object",
+        "properties": {}
+      },
+      "LifeAreaResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "Health & Rest"
+          },
+          "description": {
+            "type": "object",
+            "example": "Sleep, gentle movement, and energy care",
+            "nullable": true
+          },
+          "colorHex": {
+            "type": "object",
+            "example": "#10B981",
+            "nullable": true
+          },
+          "icon": {
+            "type": "object",
+            "example": "leaf",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 0
+          },
+          "isArchived": {
+            "type": "boolean",
+            "example": false
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic locking version"
+          },
+          "createdBy": {
+            "type": "object",
+            "example": "user",
+            "nullable": true
+          },
+          "createdDate": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-11-28T14:00:00.000Z"
+          },
+          "lastModifiedBy": {
+            "type": "object",
+            "example": "user",
+            "nullable": true
+          },
+          "lastModifiedDate": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-11-28T14:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sortOrder",
+          "isArchived",
+          "version",
+          "createdDate",
+          "lastModifiedDate"
+        ]
+      },
+      "PaginationMetaDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "example": 0,
+            "description": "Zero-based page index"
+          },
+          "size": {
+            "type": "number",
+            "example": 20,
+            "description": "Items per page"
+          },
+          "total": {
+            "type": "number",
+            "example": 42,
+            "description": "Total matching items"
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 3,
+            "description": "Total pages (0 when total is 0)"
+          }
+        },
+        "required": [
+          "page",
+          "size",
+          "total",
+          "totalPages"
+        ]
+      },
+      "PaginatedLifeAreaResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifeAreaResponseDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMetaDto"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "CreateLifeAreaDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Health & Rest",
+            "maxLength": 80,
+            "description": "Unique active name of the life area (trimmed, non-blank)"
+          },
+          "description": {
+            "type": "object",
+            "example": "Sleep, gentle movement, and energy care",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "colorHex": {
+            "type": "object",
+            "example": "#10B981",
+            "maxLength": 7,
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "nullable": true
+          },
+          "icon": {
+            "type": "object",
+            "example": "leaf",
+            "maxLength": 50,
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 0,
+            "default": 0,
+            "minimum": 0
+          },
+          "isArchived": {
+            "type": "boolean",
+            "example": false,
+            "default": false
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ReplaceLifeAreaDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Health & Rest",
+            "maxLength": 80,
+            "description": "Unique active name of the life area (trimmed, non-blank)"
+          },
+          "description": {
+            "type": "object",
+            "example": "Sleep, gentle movement, and energy care",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "colorHex": {
+            "type": "object",
+            "example": "#10B981",
+            "maxLength": 7,
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "nullable": true
+          },
+          "icon": {
+            "type": "object",
+            "example": "leaf",
+            "maxLength": 50,
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 0,
+            "default": 0,
+            "minimum": 0
+          },
+          "isArchived": {
+            "type": "boolean",
+            "example": false,
+            "default": false
+          },
+          "id": {
+            "type": "number",
+            "example": 1,
+            "description": "Optional identifier echoed by CRUDForge PUT payloads; must match path :id if provided"
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Required expected entity version (1..2147483647) for atomic optimistic concurrency control"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ]
+      },
+      "UpdateLifeAreaDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Health & Rest",
+            "maxLength": 80,
+            "description": "Non-null, non-blank name when provided"
+          },
+          "description": {
+            "type": "object",
+            "example": "Sleep, gentle movement, and energy care",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "colorHex": {
+            "type": "object",
+            "example": "#10B981",
+            "maxLength": 7,
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "nullable": true
+          },
+          "icon": {
+            "type": "object",
+            "example": "leaf",
+            "maxLength": 50,
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 0,
+            "minimum": 0,
+            "description": "Non-null integer when provided"
+          },
+          "isArchived": {
+            "type": "boolean",
+            "example": false,
+            "description": "Non-null boolean when provided"
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Required expected entity version (1..2147483647) for atomic optimistic concurrency control"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "ArchiveLifeAreaDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Required expected entity version (1..2147483647) for atomic optimistic concurrency control"
+          }
+        },
+        "required": [
+          "version"
         ]
       }
     }

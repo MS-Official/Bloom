@@ -6,6 +6,8 @@ import { Authority } from './domain/authority.entity';
 import { User } from './domain/user.entity';
 import { CreateTables1570200270081 } from './migrations/1570200270081-CreateTables';
 import { SeedUsersRoles1570200490072 } from './migrations/1570200490072-SeedUsersRoles';
+import { CreateLifeAreasTable1796000000000 } from './migrations/1796000000000-CreateLifeAreasTable';
+import { LifeArea } from './modules/life-areas/entities/life-area.entity';
 // jhipster-needle-add-entity-to-ormconfig-imports - JHipster will add code here, do not remove
 
 function ormConfig(): TypeOrmModuleOptions {
@@ -57,11 +59,13 @@ function ormConfig(): TypeOrmModuleOptions {
     entities: [
       User,
       Authority,
+      LifeArea,
       // jhipster-needle-add-entity-to-ormconfig-entities - JHipster will add code here, do not remove
     ],
     migrations: [
       CreateTables1570200270081,
       SeedUsersRoles1570200490072,
+      CreateLifeAreasTable1796000000000,
       // jhipster-needle-add-migration-to-ormconfig-migrations - JHipster will add code here, do not remove
     ],
     autoLoadEntities: true,
